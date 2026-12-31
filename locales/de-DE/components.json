@@ -474,7 +474,6 @@
       "received": "Empfangen",
       "sent": "Gesendet",
       "busiestDisk": "Am aktivsten: {disk}",
-      "volume": "Volume",
       "volumeUsed": "Belegt",
       "volumeFree": "Frei",
       "volumeTotal": "Gesamt",
@@ -483,7 +482,6 @@
         "other": "{count} weitere Prozesse"
       },
       "idle": "Kein Prozess nutzt es gerade",
-      "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
       "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
       "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
       "npuUnavailable": "Die NPU-Auslastung pro Prozess ist nicht verfügbar.",

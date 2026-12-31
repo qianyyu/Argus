@@ -159,9 +159,10 @@ pub struct Group {
 }
 
 /// The card a reading opens: its device's kind (by its tone), which one of
-/// that kind it is (`Reading::device`), and whether it ranks applications by
-/// dedicated GPU memory rather than by load (`reading_card::busiest_of`).
-type Card = (Tone, Option<String>, bool);
+/// that kind it is (`Reading::device`), and its metric where that has a card of
+/// its own: one ranking applications by dedicated GPU memory rather than by
+/// load (`reading_card::busiest_of`), or one of a disk's volumes alone.
+type Card = (Tone, Option<String>, Option<Metric>);
 
 impl Group {
     /// The card its reading opens; none for a battery's charge and the time
@@ -171,11 +172,12 @@ impl Group {
             return None;
         }
         let reading = Reading::parse(&self.cells.first()?.key);
-        let memory = reading
+        let own = reading
             .as_ref()
-            .is_some_and(|reading| reading.metric == Metric::GpuMemory);
+            .map(|reading| reading.metric)
+            .filter(|metric| matches!(metric, Metric::GpuMemory | Metric::DiskSpace));
         let device = reading.and_then(|reading| reading.device);
-        Some((self.tone, device, memory))
+        Some((self.tone, device, own))
     }
 
     /// `self` and `other` each show one value, both of the same device.
@@ -2817,6 +2819,18 @@ mod tests {
         assert_eq!(
             blocks,
             ["gpu", "gpuMemory", "gpuTemperature", "gpuTemperature"].map(|key| Some(reading(key)))
+        );
+        // So does a disk's space, whose card has only the volumes.
+        let space = vec![
+            keyed(single("C:", "4%"), "diskActive"),
+            keyed(single("C:", "40"), "diskTemperature"),
+            keyed(single("C:", "78%"), "diskSpace"),
+        ];
+        let space = lay_out(&space, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(
+            ["diskActive", "diskTemperature", "diskSpace"]
+                .map(|key| space.block(&reading(key)).cloned()),
+            ["diskActive", "diskActive", "diskSpace"].map(|key| Some(reading(key)))
         );
         // Capsules and tiles keep apart, and light up together.
         let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);

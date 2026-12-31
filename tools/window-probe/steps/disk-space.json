@@ -1,5 +1,5 @@
 {
-  "about": "核对磁盘空间占比的读数与磁盘卡片的卷列表。任务栏监控依次显示磁盘智能显示（占用最高的卷）与两块磁盘各自的空间占比，标签为该卷的盘符，`monitors.taskbarLabels` 与 `monitors.taskbarValues` 给出标签与数值；达到 90% 才变为琥珀色。卡片在三项数据下方列出各卷的已用、剩余、总量与占用条，`tray.detail.volumes` 给出各卷及其是否有读数、是否锁定：磁盘智能显示列出全部卷，指定磁盘只列该盘的卷。随后用 `sample` 模拟被 BitLocker 锁定的卷、读不到空间的卷和磁盘没有任何读数的情形，核对显示“已锁定”或破折号而不是 0%。末尾捕获卷较多的卡片、浅色主题的卡片与桌面监控。",
+  "about": "核对磁盘空间占比的读数与磁盘卡片的卷列表。任务栏监控依次显示磁盘智能显示（占用最高的卷）与两块磁盘各自的空间占比，标签为该卷的盘符，`monitors.taskbarLabels` 与 `monitors.taskbarValues` 给出标签与数值；达到 90% 才变为琥珀色。从空间占比打开的卡片只列出各卷，每卷一行（`tray.detail.space` 为 true，没有三项数据）；从读写速度打开的卡片保留活动时间与三项数据，其下为同样的卷列表。两者均不列应用：样本中有进程的磁盘读写时，`tray.detail.listed` 仍为空。`tray.detail.volumes` 给出各卷及其是否有读数、是否锁定：磁盘智能显示列出全部卷，指定磁盘只列该盘的卷。随后用 `sample` 模拟被 BitLocker 锁定的卷、读不到空间的卷和磁盘没有任何读数的情形，核对显示“已锁定”或破折号而不是 0%。末尾捕获卷较多的卡片、浅色主题的卡片与桌面监控。",
   "window": [1100, 900],
   "steps": [
     {"control":{"page":"components","taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","metrics":["diskSpace","diskSpace@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000","diskSpace@disk:sata|WDC WD40EZAZ-00SF3B0|4000000000000"]}},"wait":1500},
@@ -7,7 +7,10 @@
     {"captureWindow":{"name":"labels","class":"ArgusTestTaskbar"}},
     {"note":"the default reading's card lists the volumes of every disk"},
     {"control":{"taskbarCard":"diskSpace"},"wait":1000,"captureFlyout":"all-dark"},
-    {"inspect":"layout","label":"all","expect":{"tray.detail.device":"disk","tray.detail.volumes.length":3,"tray.detail.volumes.0.name":"C:","tray.detail.volumes.0.known":true,"tray.detail.volumes.1.name":"D:","tray.detail.volumes.2.name":"E:","tray.cut":false}},
+    {"inspect":"layout","label":"all","expect":{"tray.detail.device":"disk","tray.detail.space":true,"tray.detail.stats":0,"tray.detail.page":"disk:1","tray.detail.volumes.length":3,"tray.detail.volumes.0.name":"C:","tray.detail.volumes.0.known":true,"tray.detail.volumes.1.name":"D:","tray.detail.volumes.2.name":"E:","tray.cut":false}},
+    {"note":"the card of the rates keeps the active time and the figures over the same volumes; processes reading the disk are not listed"},
+    {"control":{"sample":{"set":{"/processes/0/diskRead":5000000,"/processes/0/diskWrite":1000000}},"taskbarCard":"disk"},"wait":1000,"captureFlyout":"rates-dark"},
+    {"inspect":"layout","label":"rates","expect":{"tray.detail.device":"disk","tray.detail.space":false,"tray.detail.stats":3,"tray.detail.page":"disk:0","tray.detail.volumes.length":3,"tray.detail.listed":[],"tray.detail.rest":null,"tray.detail.unknown":false}},
     {"note":"one disk's lists its own"},
     {"control":{"taskbarCard":"diskSpace@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000"},"wait":1000,"captureFlyout":"one-dark"},
     {"inspect":"layout","label":"one","expect":{"tray.detail.volumes.length":1,"tray.detail.volumes.0.name":"C:"}},

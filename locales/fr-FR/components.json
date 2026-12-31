@@ -476,7 +476,6 @@
       "received": "Réception",
       "sent": "Envoi",
       "busiestDisk": "Le plus actif : {disk}",
-      "volume": "Volume",
       "volumeUsed": "Utilisé",
       "volumeFree": "Libre",
       "volumeTotal": "Total",
@@ -486,7 +485,6 @@
         "other": "{count} autres processus"
       },
       "idle": "Aucun processus ne l’utilise",
-      "allDiskRates": "Les débits par application cumulent tous les disques.",
       "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
       "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
       "npuUnavailable": "Utilisation du NPU par processus indisponible.",

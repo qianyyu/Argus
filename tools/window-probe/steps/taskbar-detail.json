@@ -1,5 +1,5 @@
 {
-  "about": "核对指针停在任务栏监控的读数上时打开的读数卡片。`taskbarCard` 取读数的键（如 `cpu`、`network`），在读数上方打开设备卡片，显示设备名与型号、主数值与最近 60 次采样的曲线、三项数据、占用最高的五个应用（合计同一应用的进程，带进程数、GPU 引擎与占比条）、其余进程的合计，以及“在性能页打开”“查看历史”。`tray.detail` 给出设备、列出的应用与性能页的设备。模拟快照未开启内核传感器，CPU 卡片的温度写作状态词（`tray.detail.quiet`），三项数据下方说明原因并带转到内核传感器卡片的按钮（`tray.detail.sensors`）。磁盘卡片提示启用特权服务。移到另一设备时卡片滑到该读数上方，新内容在途中淡入。切换到另一列时在途中检查 `tray.gliding` 与 `tray.rect` 并截图，同一列上下两项只换内容。停在没有卡片的读数（电池）上时卡片关闭。任务栏监控的 `card` 为 false 时，停在读数或“+N”上均不打开卡片，已打开的卡片关闭，桌面监控的同名设置独立生效。`taskbarCardMenu` 模拟单击某一行的“⋯”，打开该应用的菜单（转到进程、打开文件位置、结束进程）。捕获深色主题下 CPU、内存、GPU、网络、磁盘的卡片与行菜单，以及浅色主题和左侧垂直任务栏上的 CPU 卡片。开头用 `sample` 补充曲线数据，末尾保持网络卡片打开，连续模拟 6、5、2、0 个应用有流量、逐进程流量数据缺失及恢复，核对列表与合计行随采样更新且 `tray.rect` 保持不变。托管的 CI 运行器关闭了 Windows 动画效果，测试通过 `ARGUS_TEST_SYSTEM_ANIMATIONS=1`（仅开发构建）启用淡入与滑动。",
+  "about": "核对指针停在任务栏监控的读数上时打开的读数卡片。`taskbarCard` 取读数的键（如 `cpu`、`network`），在读数上方打开设备卡片，显示设备名与型号、主数值与最近 60 次采样的曲线、三项数据、占用最高的五个应用（合计同一应用的进程，带进程数、GPU 引擎与占比条）、其余进程的合计，以及“在性能页打开”“查看历史”。`tray.detail` 给出设备、列出的应用与性能页的设备。模拟快照未开启内核传感器，CPU 卡片的温度写作状态词（`tray.detail.quiet`），三项数据下方说明原因并带转到内核传感器卡片的按钮（`tray.detail.sensors`）。磁盘卡片不列应用，高度随内容收缩（见 `disk-space.json`）。移到另一设备时卡片滑到该读数上方，新内容在途中淡入。切换到另一列时在途中检查 `tray.gliding` 与 `tray.rect` 并截图，同一列上下两项只换内容。停在没有卡片的读数（电池）上时卡片关闭。任务栏监控的 `card` 为 false 时，停在读数或“+N”上均不打开卡片，已打开的卡片关闭，桌面监控的同名设置独立生效。`taskbarCardMenu` 模拟单击某一行的“⋯”，打开该应用的菜单（转到进程、打开文件位置、结束进程）。捕获深色主题下 CPU、内存、GPU、网络、磁盘的卡片与行菜单，以及浅色主题和左侧垂直任务栏上的 CPU 卡片。开头用 `sample` 补充曲线数据，末尾保持网络卡片打开，连续模拟 6、5、2、0 个应用有流量、逐进程流量数据缺失及恢复，核对列表与合计行随采样更新且 `tray.rect` 保持不变。托管的 CI 运行器关闭了 Windows 动画效果，测试通过 `ARGUS_TEST_SYSTEM_ANIMATIONS=1`（仅开发构建）启用淡入与滑动。",
   "window": [1100, 900],
   "run": { "env": { "ARGUS_TEST_SYSTEM_ANIMATIONS": "1" } },
   "steps": [
@@ -34,7 +34,7 @@
     {"control":{"taskbarCard":"network"},"wait":800,"captureFlyout":"network-dark"},
     {"inspect":"layout","label":"network","expect":{"tray.detail.device":"network"}},
     {"control":{"taskbarCard":"diskActive"},"wait":800,"captureFlyout":"disk-dark"},
-    {"inspect":"layout","label":"disk","expect":{"tray.detail.device":"disk"}},
+    {"inspect":"layout","label":"disk","expect":{"tray.detail.device":"disk","tray.detail.space":false,"tray.detail.stats":3,"tray.detail.listed":[],"tray.detail.unknown":false}},
     {"note":"a row's menu, as its ⋯ opens it"},
     {"control":{"taskbarCard":"cpu"},"wait":800},
     {"control":{"taskbarCardMenu":0},"wait":500,"captureFlyout":"menu-dark"},

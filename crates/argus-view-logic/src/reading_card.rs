@@ -1,9 +1,9 @@
 //! What the card of a taskbar monitor's reading shows while the pointer
-//! rests on the reading: its device's main value with three more figures
-//! (`summary`), and the applications that use the device the most
-//! (`busiest_of`), the processes of each together as the processes page
-//! groups them (`model::AppKeys`), the other processes summed up
-//! below.
+//! rests on the reading: its device's main value with three more figures, or
+//! only the volumes of a disk's space (`summary`), and, but for a disk, the
+//! applications that use the device the most (`busiest_of`), the processes of
+//! each together as the processes page groups them (`model::AppKeys`), the other
+//! processes summed up below.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -73,10 +73,15 @@ impl Device {
         Self::of(Reading::parse(text)?.metric)
     }
 
-    /// Whether what an application takes of it is two figures: read and
-    /// written, received and sent.
+    /// Whether what an application takes of it is two figures: received and
+    /// sent.
     pub fn pair(self) -> bool {
-        matches!(self, Self::Disk | Self::Network)
+        self == Self::Network
+    }
+
+    /// Whether its card lists the applications using it the most.
+    pub fn ranks(self) -> bool {
+        self != Self::Disk
     }
 
     /// The reading it shows large: its load, a disk's active time, a
@@ -93,17 +98,13 @@ impl Device {
     }
 
     /// What `p` takes of it: a share of the processors, bytes of memory,
-    /// bytes a second; none where the process cannot tell (a disk's, without
-    /// the counters for it). A GPU's share is its engines' (`gpu_busiest`).
+    /// bytes a second; none of a disk, whose card ranks none. A GPU's share is
+    /// its engines' (`gpu_busiest`).
     fn figures(self, p: &ProcessRow) -> Option<[f64; 2]> {
         match self {
             Self::Cpu => Some([f64::from(p.cpu), 0.]),
             Self::Memory => Some([p.private_ws as f64, 0.]),
-            Self::Gpu | Self::Npu => None,
-            Self::Disk => match (p.disk_read, p.disk_write) {
-                (None, None) => None,
-                (read, write) => Some([read.unwrap_or(0) as f64, write.unwrap_or(0) as f64]),
-            },
+            Self::Gpu | Self::Npu | Self::Disk => None,
             Self::Network => Some([p.net_received as f64, p.net_sent as f64]),
         }
     }
@@ -157,7 +158,7 @@ pub struct Rest {
 pub struct Busiest {
     pub apps: Vec<App>,
     pub rest: Option<Rest>,
-    /// No process tells what it takes (a disk's, without per-process
+    /// No process tells what it takes (a network's, without per-process
     /// counters).
     pub unknown: bool,
     /// The figures are dedicated GPU memory in bytes, not the engines'
@@ -168,9 +169,10 @@ pub struct Busiest {
 /// The `count` applications using `reading`'s device the most in
 /// `snapshot` (`busiest`): of a GPU, only its own engines, none of one no
 /// longer there; of the GPU memory reading, by dedicated GPU memory; of the
-/// network, unknown without per-process counters.
+/// network, unknown without per-process counters; of a disk none.
 pub fn busiest_of(snapshot: &Snapshot, reading: &Reading, device: Device, count: usize) -> Busiest {
     match device {
+        _ if !device.ranks() => Busiest::default(),
         Device::Network if !snapshot.process_network => Busiest {
             unknown: true,
             ..Busiest::default()
@@ -596,7 +598,8 @@ fn volumes_of(
 
 /// What a card shows of its device: what tells the device apart (its
 /// model, its size, its adapter), its main reading, three more figures, and a
-/// disk's volumes.
+/// disk's volumes. A disk's space has only the volumes, which its main reading
+/// is one of.
 #[derive(Clone, Debug)]
 pub struct Summary {
     pub subtitle: String,
@@ -630,14 +633,19 @@ pub fn summary(
     let missing = || argus_core::i18n::text("format.missing");
     let units = ByteUnit::current();
     let gigabytes = |bytes: u64| units.figure(bytes as f64, GIGA, 1);
-    let mut readings = vec![at(device.main())];
+    let space = reading.metric == Metric::DiskSpace;
+    let mut readings = vec![at(if space {
+        Metric::DiskSpace
+    } else {
+        device.main()
+    })];
     readings.extend(
         match device {
             Device::Cpu => &[Metric::CpuTemperature, Metric::CpuClock, Metric::CpuPower][..],
             Device::Memory => &[Metric::MemoryUsed],
             Device::Gpu => &[Metric::GpuTemperature, Metric::GpuPower],
-            Device::Disk => &[Metric::Disk, Metric::DiskTemperature],
-            Device::Network | Device::Npu => &[],
+            Device::Disk if !space => &[Metric::Disk, Metric::DiskTemperature],
+            Device::Disk | Device::Network | Device::Npu => &[],
         }
         .iter()
         .map(|metric| at(*metric)),
@@ -755,6 +763,19 @@ pub fn summary(
                         disk.and_then(|disk| disk.disk()),
                     )
                 }
+                // All of them, and the page of the one with the fullest volume.
+                None if space => {
+                    let all = disks
+                        .iter()
+                        .filter_map(|disk| disk.disk())
+                        .collect::<Vec<_>>();
+                    let fullest = monitor_projection::fullest(&all);
+                    (
+                        String::new(),
+                        all.into_iter()
+                            .find(|disk| fullest.is_some_and(|of| disk.space.contains(of))),
+                    )
+                }
                 // The busiest disk, whose active time shows.
                 None => {
                     let busiest = disks
@@ -778,11 +799,15 @@ pub fn summary(
             };
             (
                 subtitle,
-                vec![
-                    stat("read", text(&gauges[1], 0)),
-                    stat("write", text(&gauges[1], 1)),
-                    stat("temperature", text(&gauges[2], 0)),
-                ],
+                if space {
+                    Vec::new()
+                } else {
+                    vec![
+                        stat("read", text(&gauges[1], 0)),
+                        stat("write", text(&gauges[1], 1)),
+                        stat("temperature", text(&gauges[2], 0)),
+                    ]
+                },
                 page(shown.map(|sample| format!("disk:{}", sample.info.index))),
             )
         }
@@ -1069,25 +1094,17 @@ mod tests {
     }
 
     #[test]
-    fn disks_without_counters_are_unknown() {
-        let list = processes(&[process(1, r"C:\Apps\a.exe", json!({"ioRead": 5000}))]);
-        assert_eq!(
-            busiest(&list, Device::Disk, 5),
-            Busiest {
-                unknown: true,
-                ..Busiest::default()
-            }
-        );
-        let list = processes(&[
-            process(1, r"C:\Apps\a.exe", json!({"diskRead": 5000})),
-            process(2, r"C:\Apps\b.exe", json!({"diskRead": 0, "diskWrite": 0})),
-        ]);
-        let disk = busiest(&list, Device::Disk, 5);
-        assert!(!disk.unknown);
-        assert_eq!(disk.apps.len(), 1);
-        assert_eq!(disk.apps[0].figures, [5000., 0.]);
-        // No process at all: idle, not unknown.
-        assert_eq!(busiest(&[], Device::Disk, 5), Busiest::default());
+    fn a_disks_card_ranks_no_applications() {
+        let snapshot = Snapshot {
+            processes: processes(&[process(1, r"C:\Apps\a.exe", json!({"diskRead": 5000}))]),
+            ..Snapshot::default()
+        };
+        for metric in [Metric::Disk, Metric::DiskActive, Metric::DiskSpace] {
+            assert_eq!(
+                busiest_of(&snapshot, &Reading::from(metric), Device::Disk, 5),
+                Busiest::default()
+            );
+        }
     }
 
     #[test]
@@ -1137,6 +1154,11 @@ mod tests {
         let key = monitor_projection::disk_key(&snapshot.hardware.disks[1].info);
         let own = card(&snapshot, &Reading::of(Metric::DiskActive, Some(key)));
         assert_eq!(names(&own.volumes), ["D:", "E:", "F:", "X:"]);
+        // The space has the volumes alone, and leads to the fullest one's disk.
+        assert_eq!((own.stats.len(), all.stats.len()), (3, 0));
+        assert_eq!(all.main.reading.metric, Metric::DiskSpace);
+        assert_eq!(all.subtitle, "");
+        assert_eq!(all.page, "disk:1");
         // More than fit: the fullest stay, by letter.
         snapshot.hardware.disks[0].space = (b'A'..=b'J')
             .map(|letter| argus_core::hardware::VolumeSpace {

@@ -476,7 +476,6 @@
       "received": "התקבל",
       "sent": "נשלח",
       "busiestDisk": "העמוס ביותר: {disk}",
-      "volume": "אמצעי אחסון",
       "volumeUsed": "בשימוש",
       "volumeFree": "פנוי",
       "volumeTotal": "סה״כ",
@@ -486,7 +485,6 @@
         "other": "עוד {count} תהליכים"
       },
       "idle": "אף תהליך אינו משתמש בו",
-      "allDiskRates": "קצבי האפליקציות הם סכום לכל הדיסקים.",
       "allNetworkRates": "קצבי האפליקציות הם סכום לכל מתאמי הרשת.",
       "networkUnavailable": "נתוני תעבורת רשת לפי תהליך אינם זמינים.",
       "npuUnavailable": "אין נתונים על השימוש ב-NPU לפי תהליך.",

@@ -474,7 +474,6 @@
       "received": "Received",
       "sent": "Sent",
       "busiestDisk": "Busiest: {disk}",
-      "volume": "Volume",
       "volumeUsed": "Used",
       "volumeFree": "Free",
       "volumeTotal": "Total",
@@ -483,7 +482,6 @@
         "other": "{count} more processes"
       },
       "idle": "No process is using it",
-      "allDiskRates": "Application rates are totals across all disks.",
       "allNetworkRates": "Application rates are totals across all network adapters.",
       "networkUnavailable": "Per-process network traffic data is unavailable.",
       "npuUnavailable": "Per-process NPU usage is unavailable.",

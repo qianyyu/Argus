@@ -476,7 +476,6 @@
       "received": "Recebido",
       "sent": "Enviado",
       "busiestDisk": "Mais ativo: {disk}",
-      "volume": "Volume",
       "volumeUsed": "Usado",
       "volumeFree": "Livre",
       "volumeTotal": "Total",
@@ -486,7 +485,6 @@
         "other": "Mais {count} processos"
       },
       "idle": "Nenhum processo usando este recurso",
-      "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
       "npuUnavailable": "O uso da NPU por processo está indisponível.",

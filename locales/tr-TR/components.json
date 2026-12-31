@@ -474,7 +474,6 @@
       "received": "Alınan",
       "sent": "Gönderilen",
       "busiestDisk": "En yoğun: {disk}",
-      "volume": "Birim",
       "volumeUsed": "Kullanılan",
       "volumeFree": "Boş",
       "volumeTotal": "Toplam",
@@ -483,7 +482,6 @@
         "other": "{count} işlem daha"
       },
       "idle": "Bunu kullanan işlem yok",
-      "allDiskRates": "Uygulama hızları tüm disklerin toplamıdır.",
       "allNetworkRates": "Uygulama hızları tüm ağ bağdaştırıcılarının toplamıdır.",
       "networkUnavailable": "İşlem başına ağ trafiği verisi kullanılamıyor.",
       "npuUnavailable": "İşlem başına NPU kullanımı verisi yok.",

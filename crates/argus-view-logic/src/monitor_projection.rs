@@ -834,7 +834,7 @@ pub fn measured(value: f64, bounds: &Bounds) -> f64 {
 
 /// The fullest of the volumes of `disks`; of those without figures the first
 /// that is locked.
-fn fullest<'a>(
+pub(crate) fn fullest<'a>(
     disks: &[&'a argus_core::hardware::DiskStats],
 ) -> Option<&'a argus_core::hardware::VolumeSpace> {
     let volumes = || disks.iter().flat_map(|disk| &disk.space);
