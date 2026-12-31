@@ -517,13 +517,18 @@ mod tests {
     /// share one, and the fans, each with one of its own.
     #[test]
     fn options_gather_into_the_devices_the_monitor_draws() {
-        let disk = [Metric::Disk, Metric::DiskActive, Metric::DiskTemperature];
+        let disk = [
+            Metric::Disk,
+            Metric::DiskActive,
+            Metric::DiskTemperature,
+            Metric::DiskSpace,
+        ];
         assert_eq!(
             devices(
                 "disk",
                 &[row("disk", None, &disk), row("disk-0", Some("C:"), &disk)]
             ),
-            [("disk".to_owned(), 3), ("disk@C:".to_owned(), 3)]
+            [("disk".to_owned(), 4), ("disk@C:".to_owned(), 4)]
         );
         assert_eq!(
             devices(

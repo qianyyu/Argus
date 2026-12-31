@@ -322,7 +322,14 @@
           "write": 4691138.18986303,
           "responseMs": 0.4528887347373617,
           "temperature": 48.41984148462046,
-          "temperatureWarning": 90
+          "temperatureWarning": 90,
+          "space": [
+            {
+              "volume": "C:",
+              "total": 1999000000000,
+              "free": 438000000000
+            }
+          ]
         },
         {
           "info": {
@@ -342,7 +349,19 @@
           "write": 0,
           "responseMs": 7.189313686215234,
           "temperature": null,
-          "temperatureWarning": null
+          "temperatureWarning": null,
+          "space": [
+            {
+              "volume": "D:",
+              "total": 2999000000000,
+              "free": 189000000000
+            },
+            {
+              "volume": "E:",
+              "total": 1001000000000,
+              "free": 846000000000
+            }
+          ]
         }
       ],
       "nics": [

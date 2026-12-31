@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "磁碟智慧顯示",
-      "diskDetail": "合計速度、最高使用時間與溫度",
+      "diskDetail": "速度為合計，其餘取最高",
       "network": "所有網路介面卡",
       "networkDetail": "合計速率",
       "board": "所有主機板風扇",
@@ -222,7 +222,13 @@
       "option": "使用率",
       "tag": "使用率",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "磁碟空間使用率",
+      "short": "磁碟",
+      "option": "空間使用率"
+    },
+    "locked": "已鎖定"
   },
   "desktop": {
     "title": "桌面監控",
@@ -462,6 +468,10 @@
       "received": "接收",
       "sent": "傳送",
       "busiestDisk": "最繁忙：{disk}",
+      "volume": "磁碟區",
+      "volumeUsed": "已使用",
+      "volumeFree": "剩餘",
+      "volumeTotal": "總量",
       "rest": "其餘 {count} 個處理程序",
       "idle": "暫無處理程序使用",
       "allDiskRates": "應用程式速率為所有磁碟的合計值。",

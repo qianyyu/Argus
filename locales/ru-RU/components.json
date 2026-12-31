@@ -222,7 +222,13 @@
       "option": "Загрузка",
       "tag": "Загр.",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Занятое место на диске",
+      "short": "Диск",
+      "option": "Занято"
+    },
+    "locked": "Заблокирован"
   },
   "desktop": {
     "title": "Монитор на рабочем столе",
@@ -472,6 +478,10 @@
       "received": "Получение",
       "sent": "Отправка",
       "busiestDisk": "Самый активный: {disk}",
+      "volume": "Том",
+      "volumeUsed": "Занято",
+      "volumeFree": "Свободно",
+      "volumeTotal": "Всего",
       "rest": {
         "one": "ещё {count} процесс",
         "few": "ещё {count} процесса",

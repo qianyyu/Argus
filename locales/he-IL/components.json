@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "תצוגת דיסק חכמה",
-      "diskDetail": "מהירות כוללת, פעילות וטמפ׳ מרביות",
+      "diskDetail": "מהירות כוללת, ערך מרבי לשאר",
       "network": "כל מתאמי הרשת",
       "networkDetail": "קצב כולל",
       "board": "כל מאווררי לוח האם",
@@ -222,7 +222,13 @@
       "option": "ניצול",
       "tag": "עומס",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "שטח דיסק בשימוש",
+      "short": "דיסק",
+      "option": "שטח בשימוש"
+    },
+    "locked": "נעול"
   },
   "desktop": {
     "title": "צג בשולחן העבודה",
@@ -470,6 +476,10 @@
       "received": "התקבל",
       "sent": "נשלח",
       "busiestDisk": "העמוס ביותר: {disk}",
+      "volume": "אמצעי אחסון",
+      "volumeUsed": "בשימוש",
+      "volumeFree": "פנוי",
+      "volumeTotal": "סה״כ",
       "rest": {
         "one": "עוד {count} תהליך",
         "two": "עוד {count} תהליכים",

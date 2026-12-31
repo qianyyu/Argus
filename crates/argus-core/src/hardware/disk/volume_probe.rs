@@ -50,6 +50,14 @@ pub(super) struct VolumeReply {
     pub(super) finished_at: Instant,
 }
 
+/// A drive letter on local disks (`VolumeMapper::letters`).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MappedLetter<'a> {
+    /// Changes whenever another volume takes the letter.
+    pub(super) generation: u64,
+    pub(super) disks: &'a [u32],
+}
+
 pub(super) type LetterProber = Arc<dyn Fn(&str) -> LetterOutcome + Send + Sync>;
 pub(super) type TargetScanner = Box<dyn FnMut() -> [Option<String>; 26] + Send>;
 
@@ -311,6 +319,17 @@ impl VolumeMapper {
             .iter()
             .filter(|slot| slot.target.is_some() && !slot.settled && slot.dispatched_gen.is_some())
             .count()
+    }
+
+    /// The letters known to be on local disks, by place in the alphabet.
+    pub(super) fn letters(&self) -> [Option<MappedLetter<'_>>; 26] {
+        std::array::from_fn(|index| {
+            let slot = &self.slots[index];
+            (slot.target.is_some() && !slot.disks.is_empty()).then_some(MappedLetter {
+                generation: slot.generation,
+                disks: &slot.disks,
+            })
+        })
     }
 
     /// Current `physical_disk_index -> sorted drive letters` map.

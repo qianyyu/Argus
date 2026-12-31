@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Visualizzazione intelligente dischi",
-      "diskDetail": "Velocità totale, attività e temp. massime",
+      "diskDetail": "Velocità totale, altri valori massimi",
       "network": "Tutte le schede di rete",
       "networkDetail": "Velocità totale",
       "board": "Tutte le ventole della scheda madre",
@@ -222,7 +222,13 @@
       "option": "Utilizzo",
       "tag": "Carico",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Spazio su disco in uso",
+      "short": "Disco",
+      "option": "Spazio in uso"
+    },
+    "locked": "Bloccato"
   },
   "desktop": {
     "title": "Monitor desktop",
@@ -470,6 +476,10 @@
       "received": "Ricevuti",
       "sent": "Inviati",
       "busiestDisk": "Più attivo: {disk}",
+      "volume": "Volume",
+      "volumeUsed": "Usato",
+      "volumeFree": "Libero",
+      "volumeTotal": "Totale",
       "rest": {
         "one": "{count} altro processo",
         "many": "{count} di altri processi",

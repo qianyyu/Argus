@@ -1,15 +1,16 @@
 //! The card of a reading of the taskbar monitor, or of a group of the
 //! desktop monitor, while the pointer rests on it (`Kind::Detail`): its
-//! device's main value with its recent curve and three more figures, and
-//! the applications using the device the most, each with a menu of what can
-//! be done with it. Readings next to one another that show the same card
-//! make one block; resting on another block glides the card over to it and
+//! device's main value with its recent curve and three more figures, a disk's
+//! volumes, and the applications using the device the most, each with a menu
+//! of what can be done with it. Readings next to one another that show the
+//! same card make one block; resting on another block glides the card over to it and
 //! fades its new content in (`Flyout::switch`). The card goes once the pointer has been off both the monitor and
 //! the card for a moment (`Desktop::watch_monitor_card`), so that the
 //! pointer can go over to it.
 
 use super::*;
 use argus_core::monitors::Reading;
+use argus_view_logic::heat::Level;
 use argus_view_logic::monitor_projection::{history_of, pair_history};
 use argus_view_logic::reading_card::{self, Device, figure_parts};
 use argus_view_logic::sensor_gap::SensorGap;
@@ -146,6 +147,9 @@ pub(in crate::frontend) struct Detail {
     /// Three more figures: their names and values, and whether a value
     /// says why there is none ("未开启"), shown quieter.
     stats: Vec<(String, String, bool)>,
+    /// A disk's volumes, and how many more there are.
+    volumes: Vec<reading_card::Volume>,
+    more_volumes: usize,
     /// Why the processor's temperature is missing, under the figures.
     sensors: Option<SensorNote>,
     rates_scope: Option<&'static str>,
@@ -184,6 +188,14 @@ impl Detail {
             "device": self.device.map(Device::key),
             "figure": self.figure,
             "stats": self.stats.len(),
+            "volumes": self.volumes.iter().map(|volume| json!({
+                "name": volume.name,
+                "used": volume.used,
+                "free": volume.free,
+                "total": volume.total,
+                "known": volume.share.is_some(),
+                "locked": volume.locked,
+            })).collect::<Vec<_>>(),
             "quiet": self.stats.iter().filter(|(_, _, quiet)| *quiet).count(),
             "sensors": self.sensors.as_ref().map(|note| json!({
                 "button": note.button.as_ref().map(|(_, card)| card),
@@ -286,6 +298,8 @@ impl Desktop {
                     )
                 })
                 .collect(),
+            volumes: summary.volumes,
+            more_volumes: summary.more_volumes,
             sensors: summary.sensors.map(SensorNote::of),
             rates_scope: match (device, reading.device.is_some()) {
                 (Device::Disk, true) => Some("components.taskbar.detail.allDiskRates"),
@@ -568,6 +582,9 @@ impl Flyout {
                     .gap(px(8.))
                     .children(stats),
             )
+            .when(!detail.volumes.is_empty(), |summary| {
+                summary.child(volume_table(&detail.volumes, detail.more_volumes, color, p))
+            })
             .children(
                 detail
                     .sensors
@@ -1100,6 +1117,82 @@ impl Flyout {
             cx.notify();
         }
     }
+}
+
+/// A disk's volumes under its figures: a letter with its used, free and whole
+/// size in columns, over a bar of its share in use. One without figures has
+/// dashes, or says that it is locked, over an empty bar.
+fn volume_table(volumes: &[reading_card::Volume], more: usize, color: Hsla, p: Palette) -> Div {
+    let cell = |text: String| {
+        div()
+            .flex_shrink_0()
+            .w(column(true))
+            .text_right()
+            .truncate()
+            .child(text)
+    };
+    let line = |first: String| {
+        div()
+            .flex()
+            .items_center()
+            .child(div().flex_1().min_w_0().truncate().child(first))
+    };
+    let head = line(label("components.taskbar.detail.volume"))
+        .text_size(theme::font(12.))
+        .text_color(p.faint)
+        .children(
+            ["volumeUsed", "volumeFree", "volumeTotal"]
+                .map(|key| cell(label(&format!("components.taskbar.detail.{key}")))),
+        );
+    let rows = volumes.iter().map(|volume| {
+        let fill = match volume.level {
+            Level::Normal => color.opacity(0.8),
+            Level::High => p.heat,
+            Level::Critical => p.danger,
+        };
+        let row = line(volume.name.clone()).font_weight(FontWeight::MEDIUM);
+        let row = if volume.locked {
+            row.child(
+                div()
+                    .flex_shrink_0()
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(p.muted)
+                    .child(volume.used.clone()),
+            )
+        } else {
+            row.children([&volume.used, &volume.free, &volume.total].map(|text| cell(text.clone())))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .child(row.font_features(theme::tabular()))
+            .child(
+                div()
+                    .h(px(3.))
+                    .rounded(px(2.))
+                    .bg(p.stroke)
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .h_full()
+                            .w(relative(volume.share.unwrap_or(0.)))
+                            .rounded(px(2.))
+                            .bg(fill),
+                    ),
+            )
+    });
+    div()
+        .mt(px(10.))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .text_size(theme::font(12.5))
+        .child(head)
+        .children(rows)
+        .when(more > 0, |table| {
+            table.child(div().text_color(p.faint).child(format!("+{more}")))
+        })
 }
 
 /// The main value's recent curve: an area under a line in the device's

@@ -9,7 +9,7 @@
 | `mod.rs`、`registry.rs`、`query.rs`、`startup_probe.rs` | 汇总设备读数 `Hardware`、注册表辅助、可选驱动查询退避与启动探针 | [内核传感器](#内核传感器)、[启动诊断](../../development/README.md#启动诊断) |
 | `cpu.rs`、`clock.rs`、`sensors.rs`、`kernel_sensors.rs` | CPU 拓扑与虚拟化、PCW/PDH 频率与功耗采集、特权服务内核传感器快照合并 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化)、[CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
 | `memory.rs`、`battery.rs`、`net.rs` | SMBIOS 内存条参数、电池 IOCTL 与 `GetIfTable2`/`GetAdaptersAddresses` 网络接口 | [内存控制器](#内存控制器) |
-| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储驱动的限定](#存储驱动的限定) |
+| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数、卷的空间与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[卷的空间](#卷的空间)、[存储驱动的限定](#存储驱动的限定) |
 | `disk_details.rs`、`disk_details/` | 按物理磁盘编号的单次只读详情与 SMART/NVMe/SCSI 健康解析 | [磁盘详情接口](disk-details.md) |
 | `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | D3DKMT 显卡/NPU 节点计时与显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
 | `vendor_gpu/`、`nvml/`、`gpu_details.rs` | AMD ADL2、Intel IGCL 与 NVIDIA NVML 厂商遥测、电源域与设备详情 | [显卡厂商库](#显卡厂商库) |
@@ -201,6 +201,18 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 `VolumeMapper` 通过 `GetLogicalDrives` 与零 I/O 的 `QueryDosDeviceW` 跟踪盘符的内核目标变化，仅为新增、变更或重试到期的盘符启动独立短生命周期探测线程，并将结果异步合并到各磁盘。按需的磁盘详情接口（`disk_details/io.rs`）通过 `volume_map_bounded` 在 500 ms 预算内并发收集健康盘符，避免无关故障卷阻塞查询。
 
 显示为本地磁盘的虚拟驱动器也应答这一查询。Dokan（Google Drive 的盘符）只报告一个区段，其余字段不填，读出来是磁盘 0 上长度为零的区段。
+
+## 卷的空间
+
+`disk/space.rs` 的 `SpaceReader` 读取 `VolumeMapper` 已归入本地磁盘的盘符。`GetDiskFreeSpaceExW` 会打开卷的根目录，可能因存储栈故障长时间不返回，也可能使已停转的硬盘重新起转，因此按以下规则读取：
+
+- 每个盘符在独立的短生命周期线程中读取，结果由后续采样合并。单个盘符最多有 2 个未返回的线程；超过 10 秒未返回时，该卷按没有读数处理。
+- 读取到期时，各磁盘的工作线程在本次采样中附带以 `GetDevicePowerState` 查询已持有的句柄。卷所在的全部磁盘均在工作状态时才读取；没有工作线程应答的磁盘不读取，应答但不提供电源状态的磁盘按工作状态处理，与温度查询一致。
+- `DiskInfo::ssd` 不为 `Some(true)` 的磁盘还须有新的读写：每次读取后的下一次采样记下读写次数作为基线，次数不变则不读取，因此读取空间自身的 I/O 不会使磁盘保持运转。
+- 成功后间隔 30 秒，失败后间隔 15 秒，因磁盘停转或空闲而未读取时 5 秒后再检查。盘符映射变化或收到设备通知时立即到期。
+- 设备移除的查询期间不启动读取。
+
+返回 `FVE_E_LOCKED_VOLUME` 的卷标记为 `locked`。读数写入 `DiskStats::space`，不写入历史记录。
 
 ## 显卡
 

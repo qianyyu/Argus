@@ -1064,7 +1064,7 @@
   "继续跟随最新读数（右键单击图表或按 End）": "history.json:live.offTitle",
   "清除游标（Esc）": "history.json:clearCursor",
   "每格 1 小时": "history.json:picker.heatHint",
-  "速度为合计，活动时间与温度取最高": "components.json:metrics.all.diskDetail",
+  "速度为合计，其余取最高": "components.json:metrics.all.diskDetail",
   "速率为合计": "components.json:metrics.all.networkDetail",
   "{device} {metric}": "components.json:metric.onDevice",
   "{memory} · 默认显卡": "components.json:metrics.gpuMain",

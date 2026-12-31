@@ -12,6 +12,7 @@ use argus_core::monitors::{Metric, Reading, Thresholds};
 use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 
 use crate::gpu_usage::{self, EngineUsage, GpuUsage};
+use crate::heat::{Bounds, DISK_FULL, Level};
 use crate::model;
 use crate::monitor_projection::{self, Gauge};
 use crate::sensor_gap::SensorGap;
@@ -44,7 +45,9 @@ impl Device {
             | Metric::GpuPower
             | Metric::GpuFan => Self::Gpu,
             Metric::Npu => Self::Npu,
-            Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
+            Metric::Disk | Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => {
+                Self::Disk
+            }
             Metric::Network => Self::Network,
             Metric::BoardFan | Metric::Battery | Metric::BatteryPower | Metric::Uptime => {
                 return None;
@@ -520,13 +523,88 @@ pub struct Stat {
     pub quiet: bool,
 }
 
+/// The most volumes a disk's card lists.
+const VOLUMES: usize = 8;
+
+/// A volume on a disk's card: its letter and its space as written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Volume {
+    pub name: String,
+    pub used: String,
+    pub free: String,
+    pub total: String,
+    /// How far its bar fills, 0–1; none while its space is unknown.
+    pub share: Option<f32>,
+    pub level: Level,
+    /// BitLocker has not unlocked it: `used` says so, alone.
+    pub locked: bool,
+}
+
+/// The volumes of `disks` by letter, one across several disks once, and how
+/// many more there are than a card lists: the fullest stay.
+fn volumes_of(
+    disks: &[&argus_core::hardware::DiskStats],
+    thresholds: &Thresholds,
+) -> (Vec<Volume>, usize) {
+    let mut volumes = disks
+        .iter()
+        .flat_map(|disk| &disk.space)
+        .collect::<Vec<_>>();
+    volumes.sort_by(|a, b| a.volume.cmp(&b.volume));
+    volumes.dedup_by(|a, b| a.volume == b.volume);
+    let more = volumes.len().saturating_sub(VOLUMES);
+    if more > 0 {
+        let percent =
+            |volume: &argus_core::hardware::VolumeSpace| volume.used_percent().unwrap_or(-1.);
+        volumes.sort_by(|a, b| percent(b).total_cmp(&percent(a)));
+        volumes.truncate(VOLUMES);
+        volumes.sort_by(|a, b| a.volume.cmp(&b.volume));
+    }
+    let units = ByteUnit::current();
+    let bounds = Bounds::of(Metric::DiskSpace, thresholds, Some(DISK_FULL));
+    let size = |bytes: Option<u64>| {
+        bytes.map_or_else(
+            || argus_core::i18n::text("format.missing"),
+            |bytes| units.size(bytes as f64),
+        )
+    };
+    let written = volumes
+        .into_iter()
+        .map(|volume| {
+            let percent = volume.used_percent();
+            Volume {
+                name: volume.volume.clone(),
+                used: if volume.locked {
+                    argus_core::i18n::text("components.metric.locked")
+                } else {
+                    size(volume.used())
+                },
+                free: size(volume.free),
+                total: size(volume.total),
+                share: percent.map(|percent| (percent / 100.).clamp(0., 1.) as f32),
+                level: bounds
+                    .zip(percent)
+                    .map_or(Level::Normal, |(bounds, percent)| {
+                        bounds.level(monitor_projection::measured(percent, &bounds))
+                    }),
+                locked: volume.locked,
+            }
+        })
+        .collect();
+    (written, more)
+}
+
 /// What a card shows of its device: what tells the device apart (its
-/// model, its size, its adapter), its main reading, and three more figures.
+/// model, its size, its adapter), its main reading, three more figures, and a
+/// disk's volumes.
 #[derive(Clone, Debug)]
 pub struct Summary {
     pub subtitle: String,
     pub main: Gauge,
     pub stats: Vec<Stat>,
+    /// The volumes of a disk, or of all of them, and how many are left out.
+    pub volumes: Vec<Volume>,
+    pub more_volumes: usize,
     /// The device on the performance page that the card opens: "cpu",
     /// "memory", "gpu:…", "disk:…" or "nic:…"; the processor's for a GPU or
     /// disk no longer there, none for a network adapter no longer there.
@@ -726,6 +804,8 @@ pub fn summary(
                     stats: ["connection", "kind", "link"]
                         .map(|name| stat(name, missing()))
                         .to_vec(),
+                    volumes: Vec::new(),
+                    more_volumes: 0,
                     main: gauges.swap_remove(0),
                     page: String::new(),
                     sensors: None,
@@ -772,10 +852,24 @@ pub fn summary(
             )
         }
     };
+    let (volumes, more_volumes) = match device {
+        Device::Disk => {
+            let disks = monitor_projection::devices(Some(snapshot), "disk");
+            let shown = disks
+                .iter()
+                .filter(|disk| reading.device.as_ref().is_none_or(|key| disk.key == *key))
+                .filter_map(|disk| disk.disk())
+                .collect::<Vec<_>>();
+            volumes_of(&shown, thresholds)
+        }
+        _ => (Vec::new(), 0),
+    };
     Summary {
         subtitle,
         main: gauges.swap_remove(0),
         stats,
+        volumes,
+        more_volumes,
         page,
         sensors,
     }
@@ -808,6 +902,7 @@ fn joined(name: &str, detail: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Busiest, Device, Rest, busiest, busiest_of, figure_parts, summary};
+    use crate::heat::Level;
     use crate::monitor_projection;
     use argus_core::monitors::{Metric, Reading, Thresholds};
     use argus_core::{ProcessRow, Snapshot};
@@ -847,6 +942,7 @@ mod tests {
         assert_eq!(Device::of(Metric::MemoryUsed), Some(Device::Memory));
         assert_eq!(Device::of(Metric::GpuFan), Some(Device::Gpu));
         assert_eq!(Device::of(Metric::DiskTemperature), Some(Device::Disk));
+        assert_eq!(Device::of(Metric::DiskSpace), Some(Device::Disk));
         assert_eq!(Device::of(Metric::Network), Some(Device::Network));
         assert_eq!(Device::of(Metric::Battery), None);
         assert_eq!(Device::of(Metric::Uptime), None);
@@ -992,6 +1088,71 @@ mod tests {
         assert_eq!(disk.apps[0].figures, [5000., 0.]);
         // No process at all: idle, not unknown.
         assert_eq!(busiest(&[], Device::Disk, 5), Busiest::default());
+    }
+
+    #[test]
+    fn a_disks_card_lists_its_volumes_and_the_default_ones_all() {
+        let mut snapshot = Snapshot::default();
+        snapshot.hardware.disks = serde_json::from_value(json!([
+            {"info": {"index": 0, "model": "Contoso SSD", "volumes": ["C:", "X:"]}, "space": [
+                {"volume": "C:", "total": 1000, "free": 220},
+                {"volume": "X:", "total": 1000, "free": 500}]},
+            {"info": {"index": 1, "model": "Contoso HDD", "volumes": ["D:", "E:", "F:", "X:"]},
+             "space": [
+                {"volume": "D:", "total": 1000, "free": 50},
+                {"volume": "E:", "locked": true},
+                {"volume": "F:"},
+                {"volume": "X:", "total": 1000, "free": 500}]}
+        ]))
+        .unwrap();
+        let card = |snapshot: &Snapshot, reading: &Reading| {
+            summary(
+                snapshot,
+                reading,
+                Device::Disk,
+                false,
+                &Thresholds::default(),
+                None,
+            )
+        };
+        let all = card(&snapshot, &Reading::from(Metric::DiskSpace));
+        let names = |volumes: &[super::Volume]| {
+            volumes
+                .iter()
+                .map(|volume| volume.name.clone())
+                .collect::<Vec<_>>()
+        };
+        // One across both disks is listed once.
+        assert_eq!(names(&all.volumes), ["C:", "D:", "E:", "F:", "X:"]);
+        assert_eq!(all.more_volumes, 0);
+        assert_eq!(all.volumes[0].share, Some(0.78));
+        assert_eq!(all.volumes[0].level, Level::Normal);
+        assert_eq!(all.volumes[1].level, Level::High);
+        // Neither the locked volume nor the unknown one is empty.
+        let missing = argus_core::i18n::text("format.missing");
+        assert!(all.volumes[2].locked && all.volumes[2].share.is_none());
+        assert_ne!(all.volumes[2].used, missing);
+        assert_eq!(all.volumes[3].share, None);
+        assert_eq!(all.volumes[3].used, missing);
+        let key = monitor_projection::disk_key(&snapshot.hardware.disks[1].info);
+        let own = card(&snapshot, &Reading::of(Metric::DiskActive, Some(key)));
+        assert_eq!(names(&own.volumes), ["D:", "E:", "F:", "X:"]);
+        // More than fit: the fullest stay, by letter.
+        snapshot.hardware.disks[0].space = (b'A'..=b'J')
+            .map(|letter| argus_core::hardware::VolumeSpace {
+                volume: format!("{}:", letter as char),
+                total: Some(1000),
+                free: Some(u64::from(letter)),
+                locked: false,
+            })
+            .collect();
+        snapshot.hardware.disks.truncate(1);
+        let many = card(&snapshot, &Reading::from(Metric::Disk));
+        assert_eq!(many.more_volumes, 2);
+        assert_eq!(
+            names(&many.volumes),
+            ["A:", "B:", "C:", "D:", "E:", "F:", "G:", "H:"]
+        );
     }
 
     #[test]

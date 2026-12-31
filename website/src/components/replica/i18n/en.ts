@@ -398,7 +398,7 @@ export const exact: Record<string, string> = {
   "继续跟随最新读数（右键单击图表或按 End）": "Resume following the latest readings (right-click the chart or press End)",
   "清除游标（Esc）": "Clear the cursor (Esc)",
   "每格 1 小时": "One cell per hour",
-  "速度为合计，活动时间与温度取最高": "Total speed, max activity & temp",
+  "速度为合计，其余取最高": "Total speed, highest of the rest",
   "速率为合计": "Total rate",
   "{device} {metric}": "{device} {metric}",
   "最近 1 小时": "Last hour",

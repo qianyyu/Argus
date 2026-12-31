@@ -222,7 +222,13 @@
       "option": "使用率",
       "tag": "使用率",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "ディスクの使用領域",
+      "short": "ディスク",
+      "option": "使用領域"
+    },
+    "locked": "ロック中"
   },
   "desktop": {
     "title": "デスクトップ モニター",
@@ -462,6 +468,10 @@
       "received": "受信",
       "sent": "送信",
       "busiestDisk": "アクティブ時間最大: {disk}",
+      "volume": "ボリューム",
+      "volumeUsed": "使用済み",
+      "volumeFree": "空き",
+      "volumeTotal": "合計",
       "rest": "ほか {count} 個のプロセス",
       "idle": "使用中のプロセスはありません",
       "allDiskRates": "アプリの速度はすべてのディスクの合計です。",

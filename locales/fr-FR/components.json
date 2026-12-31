@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Disques (intelligent)",
-      "diskDetail": "Débit total, activité/temp. max.",
+      "diskDetail": "Débit total, autres valeurs max.",
       "network": "Tous les adaptateurs réseau",
       "networkDetail": "Débit total",
       "board": "Tous les ventilateurs de carte mère",
@@ -222,7 +222,13 @@
       "option": "Utilisation",
       "tag": "Util.",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Espace disque utilisé",
+      "short": "Disque",
+      "option": "Espace utilisé"
+    },
+    "locked": "Verrouillé"
   },
   "desktop": {
     "title": "Moniteur de bureau",
@@ -470,6 +476,10 @@
       "received": "Réception",
       "sent": "Envoi",
       "busiestDisk": "Le plus actif : {disk}",
+      "volume": "Volume",
+      "volumeUsed": "Utilisé",
+      "volumeFree": "Libre",
+      "volumeTotal": "Total",
       "rest": {
         "one": "{count} autre processus",
         "many": "{count} autres processus",

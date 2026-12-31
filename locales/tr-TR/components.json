@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Akıllı disk gösterimi",
-      "diskDetail": "Toplam hız, en yüksek etkinlik ve sıcaklık",
+      "diskDetail": "Toplam hız, diğerlerinde en yüksek değer",
       "network": "Tüm ağ bağdaştırıcıları",
       "networkDetail": "Toplam hız",
       "board": "Tüm anakart fanları",
@@ -222,7 +222,13 @@
       "option": "Kullanım",
       "tag": "Yük",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Kullanılan disk alanı",
+      "short": "Disk",
+      "option": "Kullanılan alan"
+    },
+    "locked": "Kilitli"
   },
   "desktop": {
     "title": "Masaüstü izleyicisi",
@@ -468,6 +474,10 @@
       "received": "Alınan",
       "sent": "Gönderilen",
       "busiestDisk": "En yoğun: {disk}",
+      "volume": "Birim",
+      "volumeUsed": "Kullanılan",
+      "volumeFree": "Boş",
+      "volumeTotal": "Toplam",
       "rest": {
         "one": "{count} işlem daha",
         "other": "{count} işlem daha"

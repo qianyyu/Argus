@@ -116,7 +116,11 @@ fn text(key: &str) -> String {
 fn unclear(metric: Metric) -> bool {
     matches!(
         metric,
-        Metric::GpuHotspot | Metric::GpuMemoryTemperature | Metric::GpuMemory | Metric::DiskActive
+        Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
+            | Metric::GpuMemory
+            | Metric::DiskActive
+            | Metric::DiskSpace
     )
 }
 

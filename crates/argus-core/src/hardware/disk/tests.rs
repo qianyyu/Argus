@@ -1225,6 +1225,8 @@ impl worker::DiskWorkerOps for MockOps {
             temperature: Some(40.0),
             temperature_warning: None,
             performance_volumes: None,
+            transfers: Some((n as u32, n as u32)),
+            awake: None,
             error: None,
         }
     }
@@ -1232,6 +1234,11 @@ impl worker::DiskWorkerOps for MockOps {
     fn reset_baseline(&mut self) {
         self.baseline_resets
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// No other mock has the space of this computer's volumes read.
+    fn awake(&mut self) -> Option<bool> {
+        (self.info.model == "Mock awake").then_some(true)
     }
 }
 
@@ -1566,6 +1573,79 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
         assert!(Instant::now() < deadline, "D: never attached after release");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn a_volume_that_hangs_on_its_space_delays_neither_samples_nor_other_volumes() {
+    use std::sync::{Mutex, atomic::AtomicUsize, mpsc};
+    let targets = || {
+        let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+        arr[2] = Some(r"\Device\HarddiskVolume1".into()); // C:
+        arr[3] = Some(r"\Device\HarddiskVolume2".into()); // D:
+        arr
+    };
+    let awake = |index| {
+        let mut info = (*disk(index).info).clone();
+        info.model = "Mock awake".into();
+        info.ssd = Some(true);
+        info
+    };
+    let (d0, d1) = (awake(0), awake(1));
+    let entry = |key: &str| discovery::InterfaceEntry {
+        key: key.into(),
+        path: key.into(),
+        controller: Some("stornvme".into()),
+    };
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![entry("d0"), entry("d1")])),
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| {
+                let info = match target {
+                    worker::DiskTarget::Interface { key, .. } if key == "d0" => d0.clone(),
+                    _ => d1.clone(),
+                };
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(targets),
+            Arc::new(|letter| volume_probe::LetterOutcome::Disks(vec![u32::from(letter == "D:")])),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+    let (release, gate) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    tracker.space = space::SpaceReader::with_probe(Arc::new(move |letter| {
+        if letter == "D:" {
+            let _ = gate.lock().unwrap().recv();
+        }
+        space::SpaceOutcome::Known {
+            total: 1000,
+            free: 400,
+        }
+    }));
+    let deadline = Instant::now() + PATIENCE;
+    let mut until = |done: fn(&[DiskStats]) -> bool| loop {
+        let snap = tracker.sample();
+        if done(&snap) {
+            return snap;
+        }
+        assert!(Instant::now() < deadline, "the space never came");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let snap = until(|snap| snap[0].space.iter().any(|space| space.total.is_some()));
+    assert_eq!(snap[0].space[0].volume, "C:");
+    assert_eq!(snap[0].space[0].used_percent(), Some(60.));
+    // Listed without figures; the disk's own counters go on.
+    assert_eq!(snap[1].space[0].volume, "D:");
+    assert_eq!(snap[1].space[0].used_percent(), None);
+    assert!(snap[1].read.is_some());
+    release.send(()).unwrap();
+    until(|snap| snap[1].space[0].free == Some(400));
 }
 
 #[test]

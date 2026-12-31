@@ -11,7 +11,7 @@ use argus_core::monitors::{
 };
 use argus_core::tr;
 
-use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
+use crate::heat::{Bounds, DISK_FULL, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Own, Tone as TaskbarTone};
@@ -127,6 +127,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::Disk => "disk",
         Metric::DiskActive => "diskActive",
         Metric::DiskTemperature => "diskTemperature",
+        Metric::DiskSpace => "diskSpace",
         Metric::Network => "network",
         Metric::BoardFan => "boardFan",
         Metric::Battery => "battery",
@@ -148,7 +149,9 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
         | Metric::GpuPower
         | Metric::GpuFan => Some("gpu"),
         Metric::Npu => Some("npu"),
-        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Some("disk"),
+        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => {
+            Some("disk")
+        }
         Metric::Network => Some("network"),
         Metric::BoardFan => Some("fan"),
         _ => None,
@@ -569,7 +572,12 @@ pub const KINDS: [(&str, &[Metric]); 8] = [
     ("npu", &[Metric::Npu]),
     (
         "disk",
-        &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
+        &[
+            Metric::Disk,
+            Metric::DiskActive,
+            Metric::DiskTemperature,
+            Metric::DiskSpace,
+        ],
     ),
     ("network", &[Metric::Network]),
     ("board", &[Metric::BoardFan]),
@@ -822,6 +830,19 @@ pub fn measured(value: f64, bounds: &Bounds) -> f64 {
     } else {
         value.round()
     }
+}
+
+/// The fullest of the volumes of `disks`; of those without figures the first
+/// that is locked.
+fn fullest<'a>(
+    disks: &[&'a argus_core::hardware::DiskStats],
+) -> Option<&'a argus_core::hardware::VolumeSpace> {
+    let volumes = || disks.iter().flat_map(|disk| &disk.space);
+    volumes()
+        .filter_map(|volume| Some((volume, volume.used_percent()?)))
+        .reduce(|a, b| if b.1 > a.1 { b } else { a })
+        .map(|(volume, _)| volume)
+        .or_else(|| volumes().find(|volume| volume.locked))
 }
 
 /// What a reading shows, before its names.
@@ -1098,6 +1119,12 @@ pub fn gauges(
                         .unwrap_or(0.)
                         .total_cmp(&b.temperature.unwrap_or(0.))
                 });
+            let fullest = match metric {
+                Metric::DiskSpace => fullest(&disk_list),
+                _ => None,
+            };
+            // Its value is one volume's, which goes before it.
+            let short = fullest.map_or(short, |volume| volume.volume.clone());
             let shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
                 Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
@@ -1204,6 +1231,15 @@ pub fn gauges(
                         .filter(|warning| *warning > 0.)
                         .unwrap_or(DISK_WARNING),
                 ),
+                Metric::DiskSpace => {
+                    let mut shown = percent(fullest.and_then(|volume| volume.used_percent()));
+                    shown.built_in = Some(DISK_FULL);
+                    if fullest.is_some_and(|volume| volume.locked) {
+                        shown.parts[0].text = argus_core::i18n::text("components.metric.locked");
+                        shown.parts[0].quiet = true;
+                    }
+                    shown
+                }
                 Metric::Network => pair(
                     ["↓".into(), "↑".into()],
                     [
@@ -1402,7 +1438,8 @@ pub fn gauges(
                 Metric::BatteryPower => hardware
                     .is_some_and(|h| !h.batteries.is_empty())
                     .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
-                Metric::Uptime => None,
+                // Not kept: it hardly changes within a curve.
+                Metric::DiskSpace | Metric::Uptime => None,
             };
             let pair = match metric {
                 Metric::Disk => Some([
@@ -1640,7 +1677,8 @@ pub fn device_brief(gauge: &Gauge) -> String {
 /// What the device of `gauge` is called.
 pub fn device_title(gauge: &Gauge) -> String {
     if !gauge.device.is_empty() {
-        return if gauge.short.is_empty() {
+        // The short name before a disk's space is one volume's.
+        return if gauge.short.is_empty() || gauge.reading.metric == Metric::DiskSpace {
             gauge.device.clone()
         } else {
             gauge.short.clone()
@@ -1656,7 +1694,7 @@ pub fn device_title(gauge: &Gauge) -> String {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => Metric::Gpu,
-        Metric::DiskActive | Metric::DiskTemperature => Metric::Disk,
+        Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => Metric::Disk,
         Metric::BatteryPower => Metric::Battery,
         metric => metric,
     };
@@ -1920,7 +1958,9 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         | Metric::GpuPower
         | Metric::GpuFan => TaskbarTone::Gpu,
         Metric::Npu => TaskbarTone::Npu,
-        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
+        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => {
+            TaskbarTone::Disk
+        }
         Metric::Network => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
         Metric::BoardFan | Metric::Uptime => TaskbarTone::Plain,
@@ -2379,7 +2419,7 @@ mod tests {
     use argus_core::hardware::{
         BatteryInfo, BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats,
         GpuDetails, GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo,
-        NicStats, NpuStats,
+        NicStats, NpuStats, VolumeSpace,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
@@ -3298,6 +3338,61 @@ mod tests {
     }
 
     #[test]
+    fn a_disks_space_is_its_fullest_volumes_under_that_letter() {
+        let volume = |letter: &str, used: Option<u64>| VolumeSpace {
+            volume: letter.into(),
+            total: used.map(|_| 1000),
+            free: used.map(|used| 1000 - used),
+            locked: false,
+        };
+        let locked = |letter: &str| VolumeSpace {
+            locked: true,
+            ..volume(letter, None)
+        };
+        let mut snapshot = several();
+        snapshot.hardware.disks[0].space = vec![volume("C:", Some(780))];
+        snapshot.hardware.disks[1].space = vec![volume("D:", Some(120)), volume("E:", Some(931))];
+        let keys = devices(Some(&snapshot), "disk")
+            .iter()
+            .map(|disk| of(Metric::DiskSpace, disk))
+            .collect::<Vec<_>>();
+        let readings = [
+            Reading::from(Metric::DiskSpace),
+            keys[0].clone(),
+            keys[1].clone(),
+        ];
+        let shown = |snapshot: &Snapshot| gauges(Some(snapshot), &readings, false);
+        let all = shown(&snapshot);
+        assert_eq!(
+            all.iter().map(|g| g.short.as_str()).collect::<Vec<_>>(),
+            ["E:", "C:", "E:"]
+        );
+        assert_eq!(texts(&all[0]), ["93%"]);
+        assert_eq!(texts(&all[1]), ["78%"]);
+        // High from 90 %, not from the 80 % of a load.
+        assert!(high(&all[0]) && !high(&all[1]));
+        assert_eq!(taskbar_groups(&all, None)[0].cells[0].label, "E:");
+        // A group of the disk's readings goes by the disk, not by the volume.
+        assert_eq!(device_title(&all[1]), "C:");
+        assert_eq!(device_title(&all[2]), all[2].device);
+        // Locked says so, unread keeps the dash; neither is 0 %.
+        snapshot.hardware.disks[0].space = vec![volume("C:", None)];
+        snapshot.hardware.disks[1].space = vec![volume("D:", None), locked("E:")];
+        let none = shown(&snapshot);
+        let missing = argus_core::i18n::text("format.missing");
+        assert_eq!(texts(&none[1])[0], missing);
+        assert_ne!(texts(&none[2])[0], missing);
+        assert!(none[2].parts[0].quiet && !none[1].parts[0].quiet);
+        assert!(
+            none.iter()
+                .all(|gauge| gauge.fraction.is_none() && !high(gauge))
+        );
+        // A volume that reads goes before a locked one.
+        snapshot.hardware.disks[1].space = vec![volume("D:", Some(10)), locked("E:")];
+        assert_eq!(texts(&shown(&snapshot)[2]), ["1%"]);
+    }
+
+    #[test]
     fn devices_are_told_apart_by_letters_names_and_models() {
         let snapshot = several();
         let disks = devices(Some(&snapshot), "disk");
@@ -3719,7 +3814,12 @@ mod tests {
         );
         assert_eq!(
             kinds[1].metrics,
-            [Metric::DiskTemperature, Metric::Disk, Metric::DiskActive]
+            [
+                Metric::DiskTemperature,
+                Metric::Disk,
+                Metric::DiskActive,
+                Metric::DiskSpace,
+            ]
         );
         let order = order_of(&kinds);
         assert_eq!(order.len(), Metric::ALL.len());

@@ -8,6 +8,8 @@ pub(super) mod controller;
 mod discovery;
 #[cfg(windows)]
 pub(super) mod model;
+#[cfg(windows)]
+mod space;
 #[cfg(all(test, windows))]
 mod tests;
 #[cfg(windows)]
@@ -352,6 +354,35 @@ pub struct DiskStats {
     /// Mounted-volume coverage when physical-device counters are unavailable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub performance_volumes: Option<Vec<String>>,
+    /// The space of each of `info.volumes`, in their order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub space: Vec<VolumeSpace>,
+}
+
+/// How full a volume is. Without figures it is unknown, not empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VolumeSpace {
+    /// Its drive letter, `C:`.
+    pub volume: String,
+    /// Bytes.
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    pub total: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    pub free: Option<u64>,
+    /// BitLocker has not unlocked it, which is why there are no figures.
+    pub locked: bool,
+}
+
+impl VolumeSpace {
+    pub fn used(&self) -> Option<u64> {
+        Some(self.total?.saturating_sub(self.free?))
+    }
+
+    pub fn used_percent(&self) -> Option<f64> {
+        let total = self.total.filter(|total| *total > 0)?;
+        Some(self.used()? as f64 / total as f64 * 100.)
+    }
 }
 
 #[cfg(windows)]
@@ -584,10 +615,13 @@ impl Disk {
             temperature: self.temperature.map(|t| t.0),
             temperature_warning: self.temperature.and_then(|t| t.1),
             performance_volumes: None,
+            transfers: None,
+            awake: None,
             error: None,
         };
         match result {
             Ok(now) => {
+                output.transfers = Some((now.ReadCount, now.WriteCount));
                 self.fallback.clear();
                 if let Some(prev) = self.prev
                     && let Some(r) = rates(&prev, &now)
@@ -634,6 +668,7 @@ impl Disk {
 #[cfg(windows)]
 enum DiskEvent {
     Volume(volume_probe::VolumeReply),
+    Space(space::SpaceReply),
     Worker {
         slot_id: u64,
         message: worker::WorkerMessage,
@@ -677,6 +712,7 @@ pub(crate) struct DiskTracker {
     slots: Vec<worker::DiskSlot>,
     next_slot_id: u64,
     volumes: volume_probe::VolumeMapper,
+    space: space::SpaceReader,
     watcher: Option<discovery::InterfaceWatcher>,
     topology: Box<dyn TopologySource>,
     created_at: Instant,
@@ -715,6 +751,7 @@ impl DiskTracker {
             slots: Vec::new(),
             next_slot_id: 1,
             volumes,
+            space: space::SpaceReader::new(),
             watcher,
             topology,
             created_at: now,
@@ -760,6 +797,10 @@ impl DiskTracker {
         match event {
             DiskEvent::Volume(reply) => {
                 self.volumes.apply(reply);
+                None
+            }
+            DiskEvent::Space(reply) => {
+                self.space.apply(reply);
                 None
             }
             DiskEvent::Worker { slot_id, message } => {
@@ -1058,6 +1099,12 @@ impl DiskTracker {
         let exclusive =
             volumes::exclusive_paths(self.slots.iter().filter_map(|s| s.info.as_deref()));
         let dispatch_at = Instant::now();
+        self.space.sync(self.volumes.letters(), pnp_changed);
+        let space_wanted = if paused {
+            HashSet::new()
+        } else {
+            self.space.wanted(dispatch_at)
+        };
         let mut waiting: HashMap<u64, &'static str> = HashMap::new();
         for slot in &mut self.slots {
             if slot.suspended() || slot.removed() || slot.backoff.active(dispatch_at) {
@@ -1096,6 +1143,9 @@ impl DiskTracker {
                             fallback_volumes,
                             arm_temperature: arm,
                             priming: was_priming,
+                            power: slot
+                                .index
+                                .is_some_and(|index| space_wanted.contains(&index)),
                         }) {
                             waiting.insert(slot.id, "disk.sample");
                         }
@@ -1153,6 +1203,7 @@ impl DiskTracker {
 
         self.sync_volumes_and_log();
         let now = Instant::now();
+        self.read_space(now);
         let mut by_index: HashMap<u32, (bool, DiskStats)> = HashMap::new();
         for slot in &self.slots {
             let Some(stats) = slot.snapshot(now) else {
@@ -1189,7 +1240,26 @@ impl DiskTracker {
         }
         let mut out: Vec<DiskStats> = by_index.into_values().map(|(_, s)| s).collect();
         out.sort_by_key(|d| d.info.index);
+        for disk in &mut out {
+            disk.space = self.space.of(&disk.info.volumes, now);
+        }
         out
+    }
+
+    /// Starts reading the volumes whose space is due, by what the disks'
+    /// workers have just found; what they answer shows at a later sample.
+    fn read_space(&mut self, now: Instant) {
+        // The removal of a disk waits for no volume opened meanwhile.
+        if self.slots.iter().any(worker::DiskSlot::suspended) {
+            return;
+        }
+        let pulses = self
+            .slots
+            .iter_mut()
+            .filter_map(|slot| Some((slot.index?, slot.pulse.take()?)))
+            .collect();
+        self.space
+            .dispatch(now, &pulses, &self.event_tx, DiskEvent::Space);
     }
 }
 
@@ -1234,6 +1304,7 @@ impl SyncDisks {
                     temperature: d.temperature.map(|t| t.0),
                     temperature_warning: d.temperature.and_then(|t| t.1),
                     performance_volumes: None,
+                    space: Vec::new(),
                 };
                 if let (Some(prev), Some(now)) = (d.prev, now)
                     && let Some(rates) = rates(&prev, &now)
