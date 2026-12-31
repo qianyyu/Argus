@@ -37,8 +37,9 @@ impl Group {
     /// of its one value or both of a pair's together.
     pub(super) fn share(&self, row: Option<usize>) -> f32 {
         let row = row.and_then(|row| self.pair.get(row));
-        let last = row.unwrap_or(&self.history).last();
-        last.copied()
+        let last = row.unwrap_or(&self.history).last().copied();
+        self.now
+            .or(last)
             .filter(|share| share.is_finite())
             .unwrap_or(0.)
             .clamp(0., 1.)
@@ -52,7 +53,11 @@ impl Look {
             return BarGraph::None;
         }
         let own = group.own.graph.or(self.graph);
-        own.unwrap_or(self.style.graph())
+        match own.unwrap_or(self.style.graph()) {
+            // Without a history there is no curve to draw.
+            BarGraph::Curve if group.now.is_some() => BarGraph::Bar,
+            graph => graph,
+        }
     }
 
     /// What lies behind it.
@@ -137,7 +142,10 @@ mod tests {
         Cell, Fonts, Group, Layout, Look, Paint, Style, Tone, lay_out_column, lay_out_within,
     };
     use super::Own;
-    use argus_core::monitors::{BarGraph, BarPlate, ColorMode};
+    use crate::monitor_projection::{gauges, taskbar_groups};
+    use argus_core::Snapshot;
+    use argus_core::hardware::{DiskStats, Hardware, VolumeSpace};
+    use argus_core::monitors::{BarGraph, BarPlate, ColorMode, Metric, Reading, Thresholds};
 
     /// Every character as wide as half its size; capitals seven tenths of it.
     struct Half;
@@ -280,6 +288,66 @@ mod tests {
                             let cut = down(room);
                             assert!(cut.height <= room, "{what} in {room}: {}", cut.height);
                             check(&cut, plates(5 - cut.cut.len(), tiles), &what);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The taskbar's group for how full a disk with one volume is.
+    fn space(volume: VolumeSpace) -> Vec<Group> {
+        let snapshot = Snapshot {
+            hardware: Hardware {
+                disks: vec![DiskStats {
+                    space: vec![volume],
+                    ..DiskStats::default()
+                }],
+                ..Hardware::default()
+            },
+            ..Snapshot::default()
+        };
+        let readings = [Reading::from(Metric::DiskSpace)];
+        let shown = gauges(Some(&snapshot), &readings, false, &Thresholds::default());
+        taskbar_groups(&shown, None)
+    }
+
+    #[test]
+    fn a_disks_space_fills_its_bar_in_every_style() {
+        let volume = |used: Option<u64>, locked: bool| VolumeSpace {
+            volume: "C:".into(),
+            total: used.map(|_| 1000),
+            free: used.map(|used| 1000 - used),
+            locked,
+        };
+        // Its figure and its bar are coloured alike.
+        let cases = [
+            (volume(Some(620), false), 0.62, Paint::Tone(Tone::Disk)),
+            (volume(Some(950), false), 0.95, Paint::High),
+            (volume(None, true), 0., Paint::Tone(Tone::Disk)),
+            (volume(None, false), 0., Paint::Tone(Tone::Disk)),
+        ];
+        for (volume, share, paint) in cases {
+            let groups = space(volume);
+            for style in STYLES {
+                for graph in [None].into_iter().chain(BarGraph::ALL.map(Some)) {
+                    let look = Look {
+                        style,
+                        graph,
+                        ..Look::default()
+                    };
+                    let along = lay_out_within(&groups, 48, 1., look, &Half, None, i32::MAX);
+                    let down = lay_out_column(&groups, 62, 1., look, &Half, None, i32::MAX);
+                    for (layout, vertical) in [(along, false), (down, true)] {
+                        let what = format!("{style:?} {graph:?} {share} {vertical}");
+                        // No curve without a history, not even an empty one.
+                        assert!(layout.bands.is_empty(), "{what}");
+                        assert!(layout.tiles.iter().all(|t| t.history.is_empty()), "{what}");
+                        let drawn = graph.unwrap_or(style.graph()) != BarGraph::None;
+                        assert_eq!(layout.meters.len(), usize::from(drawn), "{what}");
+                        for meter in &layout.meters {
+                            assert!((meter.share - share).abs() < 0.001, "{what}: {meter:?}");
+                            assert_eq!(meter.paint, paint, "{what}");
                         }
                     }
                 }

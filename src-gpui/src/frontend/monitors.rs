@@ -11,7 +11,7 @@ use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading, TaskbarStyle, ValueFormat,
 };
 use argus_core::monitors::{TaskbarMonitor, in_order, own_of};
-use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
+use argus_view_logic::desk_blocks::{Block, STEPS, blocks, dragged_columns, dragged_width};
 use argus_view_logic::desk_spacing::{Spaces, panel_width};
 use argus_view_logic::monitor_groups::bar_shown;
 use argus_view_logic::units::ByteUnit;
@@ -338,7 +338,7 @@ fn quantized_fraction(value: Option<f64>) -> Option<u16> {
 }
 
 /// Whether two gauge lists draw identically in `(layout, style)`.
-/// Sub-pixel `f64` drift in `fraction` (or in styles that never draw bars)
+/// Sub-pixel `f64` drift in `fraction` (or in readings drawn without a bar)
 /// must not schedule a full GPUI layout and paint pass every second.
 fn gauges_visually_equal(
     a: &[Gauge],
@@ -350,9 +350,7 @@ fn gauges_visually_equal(
     if a.len() != b.len() {
         return false;
     }
-    let draws_bars = !matches!((layout, style), (DeskLayout::Panel, DeskStyle::Curves));
-    let group_starts = if draws_bars && (layout == DeskLayout::Strip || style == DeskStyle::Gauges)
-    {
+    let group_starts = if layout == DeskLayout::Strip || style == DeskStyle::Gauges {
         grouped(a, by_hand)
     } else {
         Vec::new()
@@ -385,7 +383,7 @@ fn gauges_visually_equal(
         {
             return false;
         }
-        if !draws_bars || !left.bar {
+        if !left.bar {
             continue;
         }
         let visible_bar = match (layout, style) {
@@ -394,7 +392,8 @@ fn gauges_visually_equal(
                 left.parts.len() != 2 && group_starts.iter().any(|range| range.start == index)
             }
             (DeskLayout::Panel, DeskStyle::List) => left.parts.len() == 1,
-            (DeskLayout::Panel, DeskStyle::Curves) => false,
+            // A bar in place of the curve it has none of.
+            (DeskLayout::Panel, DeskStyle::Curves) => left.momentary(),
             // Drawn from their blocks (`Content::alike`).
             (DeskLayout::Panel, DeskStyle::Tiles | DeskStyle::Matrix) => false,
         };
@@ -1965,6 +1964,13 @@ impl Desktop {
                     "values": block.main.iter().chain(&block.rest)
                         .map(|value| format!("{} {}", value.mark, value.text).trim().to_owned())
                         .collect::<Vec<_>>(),
+                    // What is drawn of each, and how far it fills, percent.
+                    "graphs": block.cells().map(|value| value.graph).collect::<Vec<_>>(),
+                    "fills": block.cells()
+                        .map(|value| value.fill.map(|fill| {
+                            (f32::from(fill) * 100. / f32::from(STEPS)).round()
+                        }))
+                        .collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),
                 "rows": view.content.gauges.iter().map(|gauge| json!({
                     "metric": gauge.reading.text(),
@@ -1985,6 +1991,19 @@ impl Desktop {
                 .map(|kind| kind.key)
                 .collect::<Vec<_>>()
         };
+        // By itself: the macro nests only so deep.
+        let kinds_shown = self.taskbar_panel_kinds();
+        let panel = kinds_shown.iter().map(|kind| {
+            json!({
+                "kind": kind.key,
+                "devices": kind.devices.iter().map(|device| json!({
+                    "tab": device.tab,
+                    "chosen": device.chosen,
+                    "options": device.options.iter().map(|option| json!({"key": option.key, "on": option.on, "cut": option.cut})).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            })
+        });
+        let panel = panel.collect::<Vec<_>>();
         json!({
             "desktop": desk,
             "desktopNames": {
@@ -2035,6 +2054,8 @@ impl Desktop {
             "taskbarLabels": self.monitors.taskbar_labels,
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
+            // How far each bar it draws is filled, percent, in its order.
+            "taskbarBars": crate::shell::taskbar_bars(),
             "taskbarOffsets": taskbar.offsets,
             "taskbarSpacing": {
                 "density": taskbar.density(),
@@ -2077,14 +2098,7 @@ impl Desktop {
             "taskbarFont": taskbar.font,
             "taskbarOn": crate::shell::taskbar_monitor_on().map(|(display, fallback)| json!({"display": display, "fallback": fallback})),
             "displays": crate::shell::displays::displays().iter().map(|display| display.key.clone()).collect::<Vec<_>>(),
-            "taskbarPanel": self.taskbar_panel_kinds().iter().map(|kind| json!({
-                "kind": kind.key,
-                "devices": kind.devices.iter().map(|device| json!({
-                    "tab": device.tab,
-                    "chosen": device.chosen,
-                    "options": device.options.iter().map(|option| json!({"key": option.key, "on": option.on, "cut": option.cut})).collect::<Vec<_>>(),
-                })).collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
+            "taskbarPanel": panel,
         })
     }
 }
@@ -2183,6 +2197,14 @@ mod tests {
             DeskLayout::Panel,
             DeskStyle::Curves
         ));
+
+        // It draws a bar of a reading whose recent values are not kept.
+        let space = |fraction| vec![sample_gauge("diskSpace", "62%", Some(fraction))];
+        let alike = |a: &[Gauge], b: &[Gauge]| {
+            gauges_visually_equal(a, b, &[], DeskLayout::Panel, DeskStyle::Curves)
+        };
+        assert!(alike(&space(0.620_00), &space(0.620_18)));
+        assert!(!alike(&space(0.620), &space(0.624)));
 
         let curve_a = vec![vec![vec![0.250_0, 0.500_0]]];
         let curve_b = vec![vec![vec![0.250_3, 0.500_2]]];

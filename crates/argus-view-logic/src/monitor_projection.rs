@@ -2045,6 +2045,15 @@ fn memory_temperature_gap(
     }
 }
 
+impl Gauge {
+    /// Its value has a scale but hardly changes within a curve, so that the
+    /// timeline keeps none of it: what draws other readings' curves draws a
+    /// bar of its present value.
+    pub fn momentary(&self) -> bool {
+        self.reading.metric == Metric::DiskSpace
+    }
+}
+
 /// The taskbar's cells for `gauges`.
 pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> Vec<TaskbarGroup> {
     let mut run = 0;
@@ -2068,6 +2077,9 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                     .zip(gauge.trend.as_ref())
                     .map(|(timeline, trend)| history(timeline, trend))
                     .unwrap_or_default(),
+                now: gauge
+                    .momentary()
+                    .then(|| gauge.fraction.unwrap_or(0.) as f32),
                 pair: gauge
                     .pair
                     .as_ref()

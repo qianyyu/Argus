@@ -148,6 +148,10 @@ pub struct Group {
     pub cells: Vec<Cell>,
     pub tone: Tone,
     pub history: Vec<f32>,
+    /// How far its value goes towards its limit, 0–1, where that alone is
+    /// known of it and no history kept (`Gauge::momentary`); it is drawn as a
+    /// bar where others have a curve. 0 while the value is unknown.
+    pub now: Option<f32>,
     /// A pair's rates kept apart, one series to a row of `graphs`; empty
     /// for one value.
     pub pair: Vec<Vec<f32>>,

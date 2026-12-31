@@ -797,6 +797,22 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
 /// of it, the last minute of its `first` reading on the right over the
 /// group's whole height, from 0 at its bottom to full scale at its top.
 fn curves_group(first: &Gauge, curve: Curve, text: Div, wide: f32, p: &Palette) -> Div {
+    // How far it fills, where only its present value is known.
+    if first.momentary() {
+        return div()
+            .flex()
+            .min_h(px(52.))
+            .child(text.w(px(wide)).flex_none())
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .px(px(12.))
+                    .child(bar(first, 6., p)),
+            );
+    }
     // A reading kept nowhere over time (uptime) has no curve.
     if first.trend.is_none() {
         return div().flex().child(text.flex_1());

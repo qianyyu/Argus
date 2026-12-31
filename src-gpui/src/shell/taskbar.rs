@@ -62,7 +62,7 @@ use super::taskbar_draw::{
 use super::tray_anchor::Edge;
 use crate::settings::{TaskbarOffsets, TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
-use argus_view_logic::taskbar_layout::Target;
+use argus_view_logic::taskbar_layout::{Meter, Target};
 use classic::ClassicSpace;
 use flags::ShellFlags;
 use geometry::{
@@ -158,6 +158,8 @@ static ON: Mutex<Option<(String, bool)>> = Mutex::new(None);
 /// The readings the monitor has no room for, by their keys (`Cell::key`),
 /// while it is on a taskbar: all of them when none fits.
 static CUT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// How far each bar of the monitor is filled, percent, as last laid out.
+static BARS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 /// The edge of the primary display a test's stand-in taskbars are on.
 static TEST_EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
 /// How long a test's stand-in taskbars are along their edge, logical
@@ -179,6 +181,11 @@ pub(crate) fn set_test_length(length: Option<i32>) {
 /// The readings the monitor has no room for (`CUT`).
 pub(crate) fn cut() -> Vec<String> {
     CUT.lock().unwrap().clone()
+}
+
+/// How far each bar of the monitor is filled (`BARS`).
+pub(crate) fn bars() -> Vec<u8> {
+    BARS.lock().unwrap().clone()
 }
 
 /// The monitor being moved along the taskbar, as last laid out; none while
@@ -220,6 +227,7 @@ fn clear_published() {
     *SHOWN.lock().unwrap() = None;
     *ON.lock().unwrap() = None;
     CUT.lock().unwrap().clear();
+    BARS.lock().unwrap().clear();
     offset::note(None);
     *ADJUSTED.lock().unwrap() = None;
     *HOVERED.lock().unwrap() = None;
@@ -1827,6 +1835,12 @@ impl Worker {
         };
         self.note_place(host, &geometry, place, Some(at_end));
         self.set_cut(&layout.cut);
+        self.shared.publish(|| {
+            let mut bars = BARS.lock().unwrap();
+            bars.clear();
+            let filled = |meter: &Meter| (meter.share * 100.).round() as u8;
+            bars.extend(layout.meters.iter().map(filled));
+        });
         let Some(window) = self.attach(host) else {
             self.classic.restore();
             return;

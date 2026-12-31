@@ -560,6 +560,12 @@ pub fn taskbar_cut() -> Vec<String> {
     taskbar::cut()
 }
 
+/// How far each bar the taskbar monitor draws is filled, percent, in its
+/// order, as last laid out: for a test's checks.
+pub fn taskbar_bars() -> Vec<u8> {
+    taskbar::bars()
+}
+
 /// Where the taskbar monitor lies, as the settings page offers its offset;
 /// asked, the monitor keeps working it out for a few seconds more (the page
 /// asks each time it is drawn) and says when it changes
