@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Exibição inteligente de discos",
-      "diskDetail": "Velocidade total, atividade e temp. máx.",
+      "diskDetail": "Velocidade total, demais valores máx.",
       "network": "Todos os adaptadores de rede",
       "networkDetail": "Taxa total",
       "board": "Todas as ventoinhas da placa-mãe",
@@ -222,7 +222,13 @@
       "option": "Utilização",
       "tag": "Uso",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Espaço em disco usado",
+      "short": "Disco",
+      "option": "Espaço usado"
+    },
+    "locked": "Bloqueado"
   },
   "desktop": {
     "title": "Monitor da área de trabalho",
@@ -470,13 +476,15 @@
       "received": "Recebido",
       "sent": "Enviado",
       "busiestDisk": "Mais ativo: {disk}",
+      "volumeUsed": "Usado",
+      "volumeFree": "Livre",
+      "volumeTotal": "Total",
       "rest": {
         "one": "Mais {count} processo",
         "many": "Mais {count} processos",
         "other": "Mais {count} processos"
       },
       "idle": "Nenhum processo usando este recurso",
-      "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
       "npuUnavailable": "O uso da NPU por processo está indisponível.",

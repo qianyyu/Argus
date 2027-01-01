@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Disques (intelligent)",
-      "diskDetail": "Débit total, activité/temp. max.",
+      "diskDetail": "Débit total, autres valeurs max.",
       "network": "Tous les adaptateurs réseau",
       "networkDetail": "Débit total",
       "board": "Tous les ventilateurs de carte mère",
@@ -222,7 +222,13 @@
       "option": "Utilisation",
       "tag": "Util.",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Espace disque utilisé",
+      "short": "Disque",
+      "option": "Espace utilisé"
+    },
+    "locked": "Verrouillé"
   },
   "desktop": {
     "title": "Moniteur de bureau",
@@ -470,13 +476,15 @@
       "received": "Réception",
       "sent": "Envoi",
       "busiestDisk": "Le plus actif : {disk}",
+      "volumeUsed": "Utilisé",
+      "volumeFree": "Libre",
+      "volumeTotal": "Total",
       "rest": {
         "one": "{count} autre processus",
         "many": "{count} autres processus",
         "other": "{count} autres processus"
       },
       "idle": "Aucun processus ne l’utilise",
-      "allDiskRates": "Les débits par application cumulent tous les disques.",
       "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
       "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
       "npuUnavailable": "Utilisation du NPU par processus indisponible.",

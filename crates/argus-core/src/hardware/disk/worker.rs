@@ -119,6 +119,10 @@ pub(super) struct SampleOutput {
     pub(super) temperature: Option<f32>,
     pub(super) temperature_warning: Option<f32>,
     pub(super) performance_volumes: Option<Vec<String>>,
+    /// Read and write counts, and the power state where it was asked for: what
+    /// decides whether the space of the disk's volumes is read (`space`).
+    pub(super) transfers: Option<super::space::Transfers>,
+    pub(super) awake: Option<bool>,
     /// Error code from the counter read (if any), used for stall backoff.
     pub(super) error: Option<u32>,
 }
@@ -145,6 +149,7 @@ impl SampleOutput {
             temperature: self.temperature,
             temperature_warning: self.temperature_warning,
             performance_volumes: self.performance_volumes,
+            space: Vec::new(),
         }
     }
 }
@@ -160,6 +165,8 @@ pub(super) enum WorkerCommand {
         fallback_volumes: Option<Vec<String>>,
         arm_temperature: bool,
         priming: bool,
+        /// Also ask whether the disk is awake.
+        power: bool,
     },
     RefreshDescribe,
 }
@@ -181,6 +188,9 @@ pub(super) trait DiskWorkerOps: Send + 'static {
         before_temperature: Option<&dyn Fn()>,
     ) -> SampleOutput;
     fn reset_baseline(&mut self);
+    /// Whether the disk is in its working state, by the power manager alone;
+    /// None while it cannot be asked.
+    fn awake(&mut self) -> Option<bool>;
 }
 
 pub(super) struct NativeDiskOps {
@@ -387,6 +397,11 @@ impl DiskWorkerOps for NativeDiskOps {
             disk.fallback.clear();
         }
     }
+
+    fn awake(&mut self) -> Option<bool> {
+        let handle = self.disk.as_ref()?.handle.as_ref()?;
+        handle.read(|raw, _| Ok(super::working(raw))).ok()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -420,6 +435,8 @@ pub(super) struct DiskSlot {
     pub(super) last_stats: Option<DiskStats>,
     pub(super) last_observed: Option<Instant>,
     pub(super) last_armed_at: Instant,
+    /// What the last sample tells of the disk for reading its volumes' space.
+    pub(super) pulse: Option<super::space::Pulse>,
     pub(super) delay_logged: bool,
     pub(super) needs_describe: bool,
     pub(super) pnp_seen_while_delayed: bool,
@@ -504,17 +521,22 @@ impl DiskSlot {
                             fallback_volumes,
                             arm_temperature,
                             priming,
+                            power,
                         } => {
                             let started = Instant::now();
                             let ready = || {
                                 let _ = sink.send(wrap(id, WorkerMessage::PrimingTemperature));
                             };
                             let mut output = crate::standby::read(|| {
-                                ops.sample(
+                                let mut output = ops.sample(
                                     fallback_volumes.as_deref(),
                                     arm_temperature,
                                     priming.then_some(&ready as &dyn Fn()),
-                                )
+                                );
+                                if power && output.error.is_none() {
+                                    output.awake = ops.awake();
+                                }
+                                output
                             })
                             .unwrap_or_default();
                             let observed = Instant::now();
@@ -566,6 +588,7 @@ impl DiskSlot {
             last_stats: None,
             last_observed: None,
             last_armed_at: Instant::now(),
+            pulse: None,
             delay_logged: false,
             needs_describe: false,
             pnp_seen_while_delayed: false,
@@ -725,6 +748,17 @@ impl DiskSlot {
     pub(super) fn apply_sample(&mut self, reply: SampleReply) {
         self.delay_logged = false;
         self.state = SlotPhase::Idle;
+        self.pulse = (reply.output.error.is_none() && reply.elapsed < STALE_AFTER).then(|| {
+            super::space::Pulse {
+                at: reply.observed,
+                transfers: reply.output.transfers,
+                awake: reply.output.awake,
+                spinning: self
+                    .info
+                    .as_deref()
+                    .is_none_or(|info| info.ssd != Some(true)),
+            }
+        });
         if let Some(result) = reply.output.capacity {
             match result {
                 Ok(size) => {
@@ -822,6 +856,7 @@ pub(super) fn empty_stats(info: std::sync::Arc<DiskInfo>) -> DiskStats {
         temperature: None,
         temperature_warning: None,
         performance_volumes: None,
+        space: Vec::new(),
     }
 }
 

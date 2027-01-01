@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Datenträger (smart)",
-      "diskDetail": "Summe, Aktivität/Temp. max.",
+      "diskDetail": "Summe, übrige Werte max.",
       "network": "Alle Netzwerkadapter",
       "networkDetail": "Datenrate summiert",
       "board": "Alle Motherboard-Lüfter",
@@ -222,7 +222,13 @@
       "option": "Auslastung",
       "tag": "Last",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Belegter Speicherplatz",
+      "short": "Disk",
+      "option": "Belegt"
+    },
+    "locked": "Gesperrt"
   },
   "desktop": {
     "title": "Desktopanzeige",
@@ -468,12 +474,14 @@
       "received": "Empfangen",
       "sent": "Gesendet",
       "busiestDisk": "Am aktivsten: {disk}",
+      "volumeUsed": "Belegt",
+      "volumeFree": "Frei",
+      "volumeTotal": "Gesamt",
       "rest": {
         "one": "{count} weiterer Prozess",
         "other": "{count} weitere Prozesse"
       },
       "idle": "Kein Prozess nutzt es gerade",
-      "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
       "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
       "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
       "npuUnavailable": "Die NPU-Auslastung pro Prozess ist nicht verfügbar.",

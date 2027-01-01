@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "전체 디스크 요약",
-      "diskDetail": "속도는 합계, 활성 시간과 온도는 최댓값",
+      "diskDetail": "속도는 합계, 나머지는 최댓값",
       "network": "모든 네트워크 어댑터",
       "networkDetail": "속도는 합계",
       "board": "모든 메인보드 팬",
@@ -222,7 +222,13 @@
       "option": "사용률",
       "tag": "사용률",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "디스크 공간 사용률",
+      "short": "디스크",
+      "option": "공간 사용률"
+    },
+    "locked": "잠김"
   },
   "desktop": {
     "title": "데스크톱 모니터",
@@ -462,9 +468,11 @@
       "received": "수신",
       "sent": "송신",
       "busiestDisk": "활성 시간 최고: {disk}",
+      "volumeUsed": "사용됨",
+      "volumeFree": "여유",
+      "volumeTotal": "전체",
       "rest": "그 외 프로세스 {count}개",
       "idle": "사용 중인 프로세스가 없습니다",
-      "allDiskRates": "앱별 속도는 모든 디스크의 합계입니다.",
       "allNetworkRates": "앱별 속도는 모든 네트워크 어댑터의 합계입니다.",
       "networkUnavailable": "프로세스별 네트워크 트래픽 데이터를 사용할 수 없습니다.",
       "npuUnavailable": "프로세스별 NPU 사용률을 확인할 수 없습니다.",

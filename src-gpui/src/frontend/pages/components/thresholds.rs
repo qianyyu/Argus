@@ -10,7 +10,7 @@ use crate::frontend::monitors::{
 use crate::frontend::pages::settings::BODY_INDENT;
 use crate::frontend::widgets::ButtonExt;
 use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
-use argus_view_logic::heat::{GPU_HOT, HIGH, LOW_BATTERY};
+use argus_view_logic::heat::{DISK_FULL, GPU_HOT, HIGH, LOW_BATTERY};
 use argus_view_logic::units::{ByteUnit, MEGA};
 use gpui_kit::base::ElementExt;
 
@@ -70,7 +70,7 @@ fn reading_names(metric: Metric) -> (String, String) {
         | Metric::GpuPower
         | Metric::GpuFan => label("components.metrics.group.gpu"),
         Metric::Npu => label("common.resource.npu"),
-        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => {
+        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => {
             label("components.metrics.group.disk")
         }
         Metric::Network => label("components.metrics.group.network"),
@@ -199,6 +199,7 @@ fn box_key(metric: Metric, edge: Edge) -> String {
 fn built_in(metric: Metric) -> Option<f64> {
     match metric {
         Metric::Battery => Some(LOW_BATTERY),
+        Metric::DiskSpace => Some(DISK_FULL),
         Metric::GpuHotspot | Metric::GpuMemoryTemperature => Some(GPU_HOT),
         Metric::DiskTemperature
         | Metric::CpuClock

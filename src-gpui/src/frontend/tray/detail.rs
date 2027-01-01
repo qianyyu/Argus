@@ -1,15 +1,17 @@
 //! The card of a reading of the taskbar monitor, or of a group of the
 //! desktop monitor, while the pointer rests on it (`Kind::Detail`): its
-//! device's main value with its recent curve and three more figures, and
-//! the applications using the device the most, each with a menu of what can
-//! be done with it. Readings next to one another that show the same card
-//! make one block; resting on another block glides the card over to it and
-//! fades its new content in (`Flyout::switch`). The card goes once the pointer has been off both the monitor and
-//! the card for a moment (`Desktop::watch_monitor_card`), so that the
-//! pointer can go over to it.
+//! device's main value with its recent curve and three more figures, and the
+//! applications using the device the most, each with a menu of what can be done
+//! with it; of a disk its volumes instead of the applications. Readings next to
+//! one another that show the same card make one block; resting on another block
+//! glides the card over to it and fades its new content in (`Flyout::switch`).
+//! The card goes once the pointer has been off both the monitor and the card for
+//! a moment (`Desktop::watch_monitor_card`), so that the pointer can go over to
+//! it.
 
 use super::*;
 use argus_core::monitors::Reading;
+use argus_view_logic::heat::Level;
 use argus_view_logic::monitor_projection::{history_of, pair_history};
 use argus_view_logic::reading_card::{self, Device, figure_parts};
 use argus_view_logic::sensor_gap::SensorGap;
@@ -30,6 +32,9 @@ const MORE: f32 = 28.;
 const ROW: f32 = 38.;
 /// The total for processes outside the listed applications.
 const REST_ROW: f32 = 28.;
+/// A line of a disk's volumes, and a column of their sizes ("1023.9 GB").
+const VOLUME_ROW: f32 = 22.;
+const VOLUME_FIGURE: f32 = 64.;
 /// A row of a row's menu, as the window's menus have them (`menus.rs`).
 const MENU_ROW: f32 = 30.;
 const MENU_WIDTH: f32 = 196.;
@@ -146,6 +151,9 @@ pub(in crate::frontend) struct Detail {
     /// Three more figures: their names and values, and whether a value
     /// says why there is none ("未开启"), shown quieter.
     stats: Vec<(String, String, bool)>,
+    /// A disk's volumes, and how many more there are.
+    volumes: Vec<reading_card::Volume>,
+    more_volumes: usize,
     /// Why the processor's temperature is missing, under the figures.
     sensors: Option<SensorNote>,
     rates_scope: Option<&'static str>,
@@ -155,8 +163,8 @@ pub(in crate::frontend) struct Detail {
     /// The applications are ranked by dedicated GPU memory (the GPU memory
     /// reading's card), not by the engines' share.
     by_memory: bool,
-    /// Why no process tells what it takes of the device (a disk's, without
-    /// the privileged service), as the processes page says it.
+    /// Why no process tells what it takes of the device, as the processes
+    /// page says it.
     unknown: Option<String>,
     /// The performance page's device it opens, if still connected.
     page: String,
@@ -184,6 +192,14 @@ impl Detail {
             "device": self.device.map(Device::key),
             "figure": self.figure,
             "stats": self.stats.len(),
+            "volumes": self.volumes.iter().map(|volume| json!({
+                "name": volume.name,
+                "used": volume.used,
+                "free": volume.free,
+                "total": volume.total,
+                "known": volume.share.is_some(),
+                "locked": volume.locked,
+            })).collect::<Vec<_>>(),
             "quiet": self.stats.iter().filter(|(_, _, quiet)| *quiet).count(),
             "sensors": self.sensors.as_ref().map(|note| json!({
                 "button": note.button.as_ref().map(|(_, card)| card),
@@ -244,8 +260,8 @@ impl Desktop {
             Device::Gpu if by_memory => theme::memory(value),
             Device::Cpu | Device::Gpu | Device::Npu => format!("{}%", theme::cpu(value)),
             Device::Memory => theme::memory(value),
-            Device::Disk => theme::bytes(value, true),
             Device::Network => theme::network(value, bits),
+            Device::Disk => String::new(),
         };
         let written = |figures: [f64; 2]| {
             [
@@ -286,9 +302,10 @@ impl Desktop {
                     )
                 })
                 .collect(),
+            volumes: summary.volumes,
+            more_volumes: summary.more_volumes,
             sensors: summary.sensors.map(SensorNote::of),
             rates_scope: match (device, reading.device.is_some()) {
-                (Device::Disk, true) => Some("components.taskbar.detail.allDiskRates"),
                 (Device::Network, true) => Some("components.taskbar.detail.allNetworkRates"),
                 _ => None,
             },
@@ -416,8 +433,8 @@ impl Desktop {
 
 impl Flyout {
     /// The card of a reading (`Detail`): its device's main value and curve,
-    /// three more figures, the applications using it the most, and where
-    /// to see more.
+    /// three more figures, the applications using it the most or a disk's
+    /// volumes, and where to see more.
     pub(super) fn detail_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let Some(detail) = self.readings.detail.clone() else {
             return div();
@@ -568,12 +585,69 @@ impl Flyout {
                     .gap(px(8.))
                     .children(stats),
             )
+            .when(!detail.volumes.is_empty(), |summary| {
+                summary.child(volume_table(&detail.volumes, detail.more_volumes, color, p))
+            })
             .children(
                 detail
                     .sensors
                     .clone()
                     .map(|note| self.sensor_note(note, p, cx)),
             );
+        let footer = div()
+            .flex()
+            .gap(px(4.))
+            // Under a list's last row, or further off a disk's volumes.
+            .mt(px(if device.ranks() { 6. } else { 12. }))
+            .px(px(8.))
+            .py(px(6.))
+            .border_t_1()
+            .border_color(p.stroke)
+            .when(!detail.page.is_empty(), |footer| {
+                footer.child(self.ghost(
+                    "detail-performance",
+                    "PulseIcon",
+                    label("components.taskbar.detail.performance"),
+                    Ask::Device(detail.page.clone()),
+                    p,
+                    cx,
+                ))
+            })
+            .child(self.ghost(
+                "detail-history",
+                "HistoryIcon",
+                label("components.taskbar.detail.history"),
+                Ask::History,
+                p,
+                cx,
+            ));
+        div()
+            .flex()
+            .flex_col()
+            .text_size(theme::font(13.))
+            // A press elsewhere in the card closes a row's menu.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_detail_menu(cx)),
+            )
+            .child(summary)
+            .when(device.ranks(), |card| {
+                card.children(self.detail_list(&detail, device, color, p, cx))
+            })
+            .child(footer)
+            .children(self.detail_menu(&detail, p, cx))
+    }
+
+    /// The applications using `device` the most, under a line and their
+    /// columns' names.
+    fn detail_list(
+        &self,
+        detail: &Detail,
+        device: Device,
+        color: Hsla,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
         let pair = device.pair();
         let heads: Vec<String> = match device {
             Device::Gpu if detail.by_memory => {
@@ -582,10 +656,7 @@ impl Flyout {
             Device::Cpu | Device::Memory | Device::Gpu | Device::Npu => {
                 vec![label(&format!("common.resource.{}", device.key()))]
             }
-            Device::Disk => vec![
-                label("components.taskbar.detail.stat.read"),
-                label("components.taskbar.detail.stat.write"),
-            ],
+            Device::Disk => Vec::new(),
             Device::Network => vec![
                 label("components.taskbar.detail.received"),
                 label("components.taskbar.detail.sent"),
@@ -667,66 +738,30 @@ impl Flyout {
                 })
                 .child(div().flex_shrink_0().w(px(MORE)))
         });
-        let footer = div()
-            .flex()
-            .gap(px(4.))
-            .mt(px(6.))
-            .px(px(8.))
-            .py(px(6.))
-            .border_t_1()
-            .border_color(p.stroke)
-            .when(!detail.page.is_empty(), |footer| {
-                footer.child(self.ghost(
-                    "detail-performance",
-                    "PulseIcon",
-                    label("components.taskbar.detail.performance"),
-                    Ask::Device(detail.page.clone()),
-                    p,
-                    cx,
-                ))
-            })
-            .child(self.ghost(
-                "detail-history",
-                "HistoryIcon",
-                label("components.taskbar.detail.history"),
-                Ask::History,
-                p,
-                cx,
-            ));
-        div()
+        let scope = detail.rates_scope.map(|key| {
+            div()
+                .px(px(16.))
+                .pb(px(4.))
+                .text_size(theme::font(12.))
+                .text_color(p.muted)
+                .child(label(key))
+        });
+        // The flyout follows its content's height. Reserve the full list and
+        // its optional total so a new sample cannot move the card.
+        let list = div()
             .flex()
             .flex_col()
-            .text_size(theme::font(13.))
-            // A press elsewhere in the card closes a row's menu.
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_detail_menu(cx)),
-            )
-            .child(summary)
-            .child(div().mt(px(12.)).h(px(1.)).bg(p.stroke))
-            .child(head)
-            .children(detail.rates_scope.map(|key| {
-                div()
-                    .px(px(16.))
-                    .pb(px(4.))
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(label(key))
-            }))
-            // The flyout follows its content's height. Reserve the full list
-            // and its optional total so a new sample cannot move the card.
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_h(px(LISTED as f32 * ROW + REST_ROW))
-                    .when(empty.is_some(), |list| list.justify_center())
-                    .children(rows)
-                    .children(empty)
-                    .children(rest),
-            )
-            .child(footer)
-            .children(self.detail_menu(&detail, p, cx))
+            .min_h(px(LISTED as f32 * ROW + REST_ROW))
+            .when(empty.is_some(), |list| list.justify_center())
+            .children(rows)
+            .children(empty)
+            .children(rest);
+        let line = div().mt(px(12.)).h(px(1.)).bg(p.stroke);
+        [line, head]
+            .into_iter()
+            .chain(scope)
+            .chain([list])
+            .collect()
     }
 
     /// Why the card has no temperature, under its figures: a thermometer
@@ -1100,6 +1135,85 @@ impl Flyout {
             cx.notify();
         }
     }
+}
+
+/// A disk's volumes, a line each: a letter, a bar of the share in use, and the
+/// used, free and whole size in columns. One without figures has dashes, or
+/// says that it is locked, beside an empty bar.
+fn volume_table(volumes: &[reading_card::Volume], more: usize, color: Hsla, p: Palette) -> Div {
+    let cell = |text: String| {
+        div()
+            .flex_shrink_0()
+            .w(px(VOLUME_FIGURE))
+            .text_right()
+            .truncate()
+            .child(text)
+    };
+    let line = || div().flex().items_center().h(px(VOLUME_ROW));
+    let head = line()
+        .justify_end()
+        .text_size(theme::font(12.))
+        .text_color(p.faint)
+        .children(
+            ["volumeUsed", "volumeFree", "volumeTotal"]
+                .map(|key| cell(label(&format!("components.taskbar.detail.{key}")))),
+        );
+    let rows = volumes.iter().map(|volume| {
+        let fill = match volume.level {
+            Level::Normal => color.opacity(0.8),
+            Level::High => p.heat,
+            Level::Critical => p.danger,
+        };
+        let bar = div()
+            .flex_1()
+            .min_w_0()
+            .h(px(4.))
+            .rounded(px(2.))
+            .bg(p.stroke)
+            .overflow_hidden()
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(volume.share.unwrap_or(0.)))
+                    .rounded(px(2.))
+                    .bg(fill),
+            );
+        let row = line()
+            .font_features(theme::tabular())
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .w(px(24.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(volume.name.clone()),
+            )
+            .child(bar);
+        if volume.locked {
+            row.child(
+                div()
+                    .flex_shrink_0()
+                    .w(px(3. * VOLUME_FIGURE))
+                    .text_right()
+                    .truncate()
+                    .text_color(p.muted)
+                    .child(volume.used.clone()),
+            )
+        } else {
+            row.child(cell(volume.used.clone()))
+                .child(cell(volume.free.clone()).text_color(p.muted))
+                .child(cell(volume.total.clone()).text_color(p.muted))
+        }
+    });
+    div()
+        .mt(px(8.))
+        .flex()
+        .flex_col()
+        .text_size(theme::font(12.5))
+        .child(head)
+        .children(rows)
+        .when(more > 0, |table| {
+            table.child(line().text_color(p.faint).child(format!("+{more}")))
+        })
 }
 
 /// The main value's recent curve: an area under a line in the device's

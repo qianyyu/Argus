@@ -218,6 +218,7 @@ fn used_for(reading: &Reading) -> Use {
         Metric::MemoryUsed
         | Metric::GpuMemory
         | Metric::Disk
+        | Metric::DiskSpace
         | Metric::Network
         | Metric::Battery
         | Metric::Uptime => Use::Other(reading.device_key()),

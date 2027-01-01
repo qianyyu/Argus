@@ -25,6 +25,9 @@ pub const HIGH: f64 = 80.;
 pub const GPU_HOT: f64 = 95.;
 /// The built-in limit of a disk that reports no warning temperature, °C.
 pub const DISK_WARNING: f64 = 70.;
+/// The built-in limit of a volume's space in use, percent: one stays above
+/// 80 % for months without needing attention.
+pub const DISK_FULL: f64 = 90.;
 /// The built-in limit a battery on its own power is low (high) at, percent.
 pub const LOW_BATTERY: f64 = 20.;
 /// How far inside a limit a held level gives way: degrees or percentage

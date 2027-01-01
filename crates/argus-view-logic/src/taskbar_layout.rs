@@ -148,6 +148,10 @@ pub struct Group {
     pub cells: Vec<Cell>,
     pub tone: Tone,
     pub history: Vec<f32>,
+    /// How far its value goes towards its limit, 0–1, where that alone is
+    /// known of it and no history kept (`Gauge::momentary`); it is drawn as a
+    /// bar where others have a curve. 0 while the value is unknown.
+    pub now: Option<f32>,
     /// A pair's rates kept apart, one series to a row of `graphs`; empty
     /// for one value.
     pub pair: Vec<Vec<f32>>,
@@ -2817,6 +2821,18 @@ mod tests {
         assert_eq!(
             blocks,
             ["gpu", "gpuMemory", "gpuTemperature", "gpuTemperature"].map(|key| Some(reading(key)))
+        );
+        // A disk's space opens the card of its other readings.
+        let space = vec![
+            keyed(single("C:", "4%"), "diskActive"),
+            keyed(single("C:", "40"), "diskTemperature"),
+            keyed(single("C:", "78%"), "diskSpace"),
+        ];
+        let space = lay_out(&space, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(
+            ["diskActive", "diskTemperature", "diskSpace"]
+                .map(|key| space.block(&reading(key)).cloned()),
+            ["diskActive"; 3].map(|key| Some(reading(key)))
         );
         // Capsules and tiles keep apart, and light up together.
         let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);

@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "磁盘智能显示",
-      "diskDetail": "速度为合计，活动时间与温度取最高",
+      "diskDetail": "速度为合计，其余取最高",
       "network": "全部网卡",
       "networkDetail": "速率为合计",
       "board": "全部主板风扇",
@@ -222,7 +222,13 @@
       "option": "利用率",
       "tag": "利用率",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "磁盘空间占比",
+      "short": "磁盘",
+      "option": "空间占比"
+    },
+    "locked": "已锁定"
   },
   "desktop": {
     "title": "桌面监控",
@@ -462,9 +468,11 @@
       "received": "接收",
       "sent": "发送",
       "busiestDisk": "最繁忙：{disk}",
+      "volumeUsed": "已用",
+      "volumeFree": "剩余",
+      "volumeTotal": "总量",
       "rest": "其余 {count} 个进程",
       "idle": "暂无进程占用",
-      "allDiskRates": "应用速率按全部磁盘合计。",
       "allNetworkRates": "应用速率按全部网卡合计。",
       "networkUnavailable": "暂无逐进程网络流量数据。",
       "npuUnavailable": "暂无逐进程 NPU 利用率数据。",

@@ -435,6 +435,8 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | `editor.looks` | 所编辑监控的外观是否经过调整（`adjusted`）、选中的自存样式（`chosen`）与全部自存样式的名称（`saved`） |
 | `monitors.desktopLook`、`monitors.taskbarLook` | 图形、背景、对齐等外观，以及各组与各项读数的单独设定 |
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
+| `monitors.taskbarBars` | 任务栏监控画出的各条的填充比例（百分数，按显示顺序），取自实际排布 |
+| `monitors.desktop.blocks` 的 `graphs`、`fills` | 磁贴各值所用的图形与填充比例（百分数），没有读数时为 `null` |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |

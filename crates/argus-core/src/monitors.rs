@@ -81,6 +81,8 @@ pub enum Metric {
     DiskActive,
     /// The hottest disk's temperature.
     DiskTemperature,
+    /// The fullest volume's space in use, percent.
+    DiskSpace,
     /// Receive and send rates of all adapters.
     Network,
     /// The fastest motherboard fan's speed.
@@ -96,7 +98,7 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 24] = [
+    pub const ALL: [Metric; 25] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -116,6 +118,7 @@ impl Metric {
         Metric::Disk,
         Metric::DiskActive,
         Metric::DiskTemperature,
+        Metric::DiskSpace,
         Metric::Network,
         Metric::BoardFan,
         Metric::Battery,
@@ -140,6 +143,7 @@ impl Metric {
                 | Metric::Disk
                 | Metric::DiskActive
                 | Metric::DiskTemperature
+                | Metric::DiskSpace
                 | Metric::Network
                 | Metric::BoardFan
         )
@@ -161,7 +165,7 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 21] = [
+    pub const LIMITED: [Metric; 22] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -180,6 +184,7 @@ impl Metric {
         Metric::Disk,
         Metric::DiskActive,
         Metric::DiskTemperature,
+        Metric::DiskSpace,
         Metric::Network,
         Metric::BoardFan,
         Metric::Battery,
@@ -205,9 +210,9 @@ pub const LIMIT_HOLDS: [u8; 4] = [0, 3, 5, 10];
 #[serde(rename_all = "camelCase", default)]
 pub struct Limit {
     /// The value it is high from; none for the built-in limit: 80 (percent
-    /// or °C), a disk's own warning temperature, 20 % of battery charge. A
-    /// rate has none built in and is high only from a value set here, in
-    /// bytes a second.
+    /// or °C), 90 % of a volume's space, a disk's own warning temperature,
+    /// 20 % of battery charge. A rate has none built in and is high only from
+    /// a value set here, in bytes a second.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub high: Option<f64>,
     /// The value it is critical from; none: never.
@@ -290,9 +295,9 @@ impl Thresholds {
 /// A reading a monitor shows: a metric, of one device or of the default
 /// one. Without a device, GPU readings follow the GPU with the most
 /// dedicated memory, disk and network rates add up every disk and adapter,
-/// and a disk's active time and temperature are the busiest and the hottest
-/// disk's. Saved as the metric's name, followed by `@` and the device's key
-/// when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`;
+/// a disk's active time and temperature are the busiest and the hottest
+/// disk's, and its space the fullest volume's. Saved as the metric's name,
+/// followed by `@` and the device's key when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`;
 /// one rate of a pair, which only a group arranged by hand holds
 /// (`MonitorGroup`), after `in:` or `out:`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -379,7 +384,9 @@ impl Reading {
             | Metric::GpuPower
             | Metric::GpuFan => "gpu",
             Metric::Npu => "npu",
-            Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => "disk",
+            Metric::Disk | Metric::DiskActive | Metric::DiskTemperature | Metric::DiskSpace => {
+                "disk"
+            }
             Metric::Network => "network",
             Metric::BoardFan => return "fan".into(),
             Metric::Battery | Metric::BatteryPower => "battery",

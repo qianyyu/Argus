@@ -116,7 +116,11 @@ fn text(key: &str) -> String {
 fn unclear(metric: Metric) -> bool {
     matches!(
         metric,
-        Metric::GpuHotspot | Metric::GpuMemoryTemperature | Metric::GpuMemory | Metric::DiskActive
+        Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
+            | Metric::GpuMemory
+            | Metric::DiskActive
+            | Metric::DiskSpace
     )
 }
 
@@ -281,15 +285,20 @@ fn block(
     };
     let alike = arrange != DeskArrange::Lead;
     let leading = if fans { 2 } else { 1 };
+    // A bar where there are no recent values for a curve.
+    let graph_for = |gauge: &Gauge| match look.graph_for(&key, &gauge.reading) {
+        graph if graph.curves() && gauge.momentary() => DeskGraph::Bar,
+        graph => graph,
+    };
     let graph = if alike {
         look.graph_of(&key)
     } else {
-        look.graph_for(&key, &first.reading)
+        graph_for(first)
     };
     // What is drawn of each reading.
     let graphs = (gauges.iter().enumerate())
         .map(|(index, gauge)| match alike {
-            true => look.graph_for(&key, &gauge.reading),
+            true => graph_for(gauge),
             false if index < leading => graph,
             false => DeskGraph::None,
         })
@@ -587,7 +596,9 @@ mod tests {
     use super::{STEPS, blocks, dragged_columns, dragged_width, tile_rows, tiles_width};
     use crate::desk_spacing::Spaces;
     use crate::monitor_projection::gauges;
-    use argus_core::hardware::{CpuFanReading, CpuSensors, DiskStats, Hardware, NicStats};
+    use argus_core::hardware::{
+        CpuFanReading, CpuSensors, DiskStats, Hardware, NicStats, VolumeSpace,
+    };
     use argus_core::monitors::{
         Align, Density, DeskArrange, DeskColumns, DeskGraph, DeskStyle, DesktopMonitor, Metric,
         MonitorGroup, Reading, Thresholds,
@@ -620,6 +631,12 @@ mod tests {
                 disks: vec![DiskStats {
                     read: Some(4 << 20),
                     write: Some(1 << 20),
+                    space: vec![VolumeSpace {
+                        volume: "C:".into(),
+                        total: Some(1000),
+                        free: Some(250),
+                        locked: false,
+                    }],
                     ..Default::default()
                 }],
                 nics: vec![NicStats {
@@ -721,6 +738,33 @@ mod tests {
         // What its group has goes before what all have.
         look.graphs = [("cpu".into(), none)].into();
         assert_eq!(graphs(&look), (none, vec![none, DeskGraph::Ring, none]));
+    }
+
+    #[test]
+    fn a_disks_space_has_a_bar_where_others_have_a_curve() {
+        let readings = ["diskSpace", "diskActive"];
+        for graph in DeskGraph::ALL {
+            let drawn = if graph.curves() {
+                DeskGraph::Bar
+            } else {
+                graph
+            };
+            let mut look = DesktopMonitor {
+                graph,
+                ..Default::default()
+            };
+            let lead = &shown(&readings, &look)[0];
+            assert_eq!((lead.graph, lead.main[0].graph), (drawn, drawn));
+            assert!(lead.main[0].bar && lead.curve.is_empty());
+            assert_eq!(lead.main[0].fill, Some(STEPS / 4 * 3));
+            // Set out alike, the others keep theirs.
+            for arrange in [DeskArrange::Side, DeskArrange::Lines] {
+                look.arrange = arrange;
+                let alike = &shown(&readings, &look)[0];
+                let graphs = alike.cells().map(|cell| cell.graph).collect::<Vec<_>>();
+                assert_eq!(graphs, [drawn, graph]);
+            }
+        }
     }
 
     #[test]

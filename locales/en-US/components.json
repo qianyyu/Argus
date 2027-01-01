@@ -74,7 +74,7 @@
     },
     "all": {
       "disk": "Smart disk display",
-      "diskDetail": "Total speed, max activity & temp",
+      "diskDetail": "Total speed, highest of the rest",
       "network": "All network adapters",
       "networkDetail": "Total rate",
       "board": "All motherboard fans",
@@ -222,7 +222,13 @@
       "option": "Utilization",
       "tag": "Load",
       "name": "NPU"
-    }
+    },
+    "diskSpace": {
+      "name": "Disk space in use",
+      "short": "Disk",
+      "option": "Space in use"
+    },
+    "locked": "Locked"
   },
   "desktop": {
     "title": "Desktop monitor",
@@ -468,12 +474,14 @@
       "received": "Received",
       "sent": "Sent",
       "busiestDisk": "Busiest: {disk}",
+      "volumeUsed": "Used",
+      "volumeFree": "Free",
+      "volumeTotal": "Total",
       "rest": {
         "one": "{count} more process",
         "other": "{count} more processes"
       },
       "idle": "No process is using it",
-      "allDiskRates": "Application rates are totals across all disks.",
       "allNetworkRates": "Application rates are totals across all network adapters.",
       "networkUnavailable": "Per-process network traffic data is unavailable.",
       "npuUnavailable": "Per-process NPU usage is unavailable.",

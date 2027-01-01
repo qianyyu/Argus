@@ -62,7 +62,7 @@ export const monitorGroups: { name: string; rows: MonitorRow[]; keys: string[] }
     rows:
       disks.length > 1
         ? [
-            { title: "磁盘智能显示", detail: "速度为合计，活动时间与温度取最高", keys: ["disk", "diskActive", "diskTemp"] },
+            { title: "磁盘智能显示", detail: "速度为合计，其余取最高", keys: ["disk", "diskActive", "diskTemp"] },
             ...disks.map((d) => ({ title: d.volumes.join(" "), detail: d.model + " · " + disksSize(d.size), keys: on(["disk", "diskActive", "diskTemp"], d.id) })),
           ]
         : [{ title: "磁盘", detail: disks[0].volumes.join(" ") + " · " + disks[0].model + " · " + disksSize(disks[0].size), keys: ["disk", "diskActive", "diskTemp"] }],
