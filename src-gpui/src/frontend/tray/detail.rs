@@ -2,15 +2,15 @@
 //! desktop monitor, while the pointer rests on it (`Kind::Detail`): its
 //! device's main value with its recent curve and three more figures, and the
 //! applications using the device the most, each with a menu of what can be done
-//! with it; of a disk its volumes instead of the applications, and of its space
-//! nothing else. Readings next to one another that show the same card make one
-//! block; resting on another block glides the card over to it and fades its new
-//! content in (`Flyout::switch`). The card goes once the pointer has been off
-//! both the monitor and the card for a moment (`Desktop::watch_monitor_card`),
-//! so that the pointer can go over to it.
+//! with it; of a disk its volumes instead of the applications. Readings next to
+//! one another that show the same card make one block; resting on another block
+//! glides the card over to it and fades its new content in (`Flyout::switch`).
+//! The card goes once the pointer has been off both the monitor and the card for
+//! a moment (`Desktop::watch_monitor_card`), so that the pointer can go over to
+//! it.
 
 use super::*;
-use argus_core::monitors::{Metric, Reading};
+use argus_core::monitors::Reading;
 use argus_view_logic::heat::Level;
 use argus_view_logic::monitor_projection::{history_of, pair_history};
 use argus_view_logic::reading_card::{self, Device, figure_parts};
@@ -140,8 +140,6 @@ pub(in crate::frontend) struct Detail {
     pub(super) reading: String,
     device: Option<Device>,
     subtitle: String,
-    /// A disk's space: its volumes alone, without a main value or figures.
-    space: bool,
     /// The main value: its figure (after a pair's first mark), its unit,
     /// what it measures, and a pair's second rate under it.
     figure: String,
@@ -174,11 +172,10 @@ pub(in crate::frontend) struct Detail {
 
 impl Detail {
     /// What it tells about: its device's kind and which one of that kind
-    /// (`Reading::device`). Readings of one device show the same card, but
-    /// for a disk's space.
-    pub(super) fn card(&self) -> (Option<Device>, Option<String>, bool) {
+    /// (`Reading::device`). Readings of one device show the same card.
+    pub(super) fn card(&self) -> (Option<Device>, Option<String>) {
         let device = Reading::parse(&self.reading).and_then(|reading| reading.device);
-        (self.device, device, self.space)
+        (self.device, device)
     }
 
     /// Its device's name, as screen readers name the card.
@@ -193,7 +190,6 @@ impl Detail {
         json!({
             "reading": self.reading,
             "device": self.device.map(Device::key),
-            "space": self.space,
             "figure": self.figure,
             "stats": self.stats.len(),
             "volumes": self.volumes.iter().map(|volume| json!({
@@ -281,7 +277,6 @@ impl Desktop {
             reading: text.to_owned(),
             device: Some(device),
             subtitle: summary.subtitle,
-            space: reading.metric == Metric::DiskSpace,
             figure,
             unit,
             // What the main value measures; a network's rates say it with
@@ -572,35 +567,24 @@ impl Flyout {
             .px(px(16.))
             .pt(px(14.))
             .child(header)
-            .when(!detail.space, |summary| {
-                summary
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .flex()
-                            .items_end()
-                            .justify_between()
-                            .gap(px(12.))
-                            .child(figure)
-                            .child(curve(detail.curves.clone(), color).mb(px(4.))),
-                    )
-                    .child(
-                        div()
-                            .mt(px(8.))
-                            .grid()
-                            .grid_cols(3)
-                            .gap(px(8.))
-                            .children(stats),
-                    )
-            })
-            .when(detail.space && detail.volumes.is_empty(), |summary| {
-                summary.child(
-                    div()
-                        .mt(px(8.))
-                        .text_color(p.faint)
-                        .child(label("format.missing")),
-                )
-            })
+            .child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(figure)
+                    .child(curve(detail.curves.clone(), color).mb(px(4.))),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .grid()
+                    .grid_cols(3)
+                    .gap(px(8.))
+                    .children(stats),
+            )
             .when(!detail.volumes.is_empty(), |summary| {
                 summary.child(volume_table(&detail.volumes, detail.more_volumes, color, p))
             })

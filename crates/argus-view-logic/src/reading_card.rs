@@ -1,9 +1,9 @@
 //! What the card of a taskbar monitor's reading shows while the pointer
-//! rests on the reading: its device's main value with three more figures, or
-//! only the volumes of a disk's space (`summary`), and, but for a disk, the
-//! applications that use the device the most (`busiest_of`), the processes of
-//! each together as the processes page groups them (`model::AppKeys`), the other
-//! processes summed up below.
+//! rests on the reading: its device's main value with three more figures and a
+//! disk's volumes (`summary`), and, but for a disk, the applications that use
+//! the device the most (`busiest_of`), the processes of each together as the
+//! processes page groups them (`model::AppKeys`), the other processes summed up
+//! below.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -598,8 +598,7 @@ fn volumes_of(
 
 /// What a card shows of its device: what tells the device apart (its
 /// model, its size, its adapter), its main reading, three more figures, and a
-/// disk's volumes. A disk's space has only the volumes, which its main reading
-/// is one of.
+/// disk's volumes.
 #[derive(Clone, Debug)]
 pub struct Summary {
     pub subtitle: String,
@@ -633,19 +632,14 @@ pub fn summary(
     let missing = || argus_core::i18n::text("format.missing");
     let units = ByteUnit::current();
     let gigabytes = |bytes: u64| units.figure(bytes as f64, GIGA, 1);
-    let space = reading.metric == Metric::DiskSpace;
-    let mut readings = vec![at(if space {
-        Metric::DiskSpace
-    } else {
-        device.main()
-    })];
+    let mut readings = vec![at(device.main())];
     readings.extend(
         match device {
             Device::Cpu => &[Metric::CpuTemperature, Metric::CpuClock, Metric::CpuPower][..],
             Device::Memory => &[Metric::MemoryUsed],
             Device::Gpu => &[Metric::GpuTemperature, Metric::GpuPower],
-            Device::Disk if !space => &[Metric::Disk, Metric::DiskTemperature],
-            Device::Disk | Device::Network | Device::Npu => &[],
+            Device::Disk => &[Metric::Disk, Metric::DiskTemperature],
+            Device::Network | Device::Npu => &[],
         }
         .iter()
         .map(|metric| at(*metric)),
@@ -763,19 +757,6 @@ pub fn summary(
                         disk.and_then(|disk| disk.disk()),
                     )
                 }
-                // All of them, and the page of the one with the fullest volume.
-                None if space => {
-                    let all = disks
-                        .iter()
-                        .filter_map(|disk| disk.disk())
-                        .collect::<Vec<_>>();
-                    let fullest = monitor_projection::fullest(&all);
-                    (
-                        String::new(),
-                        all.into_iter()
-                            .find(|disk| fullest.is_some_and(|of| disk.space.contains(of))),
-                    )
-                }
                 // The busiest disk, whose active time shows.
                 None => {
                     let busiest = disks
@@ -799,15 +780,11 @@ pub fn summary(
             };
             (
                 subtitle,
-                if space {
-                    Vec::new()
-                } else {
-                    vec![
-                        stat("read", text(&gauges[1], 0)),
-                        stat("write", text(&gauges[1], 1)),
-                        stat("temperature", text(&gauges[2], 0)),
-                    ]
-                },
+                vec![
+                    stat("read", text(&gauges[1], 0)),
+                    stat("write", text(&gauges[1], 1)),
+                    stat("temperature", text(&gauges[2], 0)),
+                ],
                 page(shown.map(|sample| format!("disk:{}", sample.info.index))),
             )
         }
@@ -1115,7 +1092,7 @@ mod tests {
                 {"volume": "C:", "total": 1000, "free": 220},
                 {"volume": "X:", "total": 1000, "free": 500}]},
             {"info": {"index": 1, "model": "Contoso HDD", "volumes": ["D:", "E:", "F:", "X:"]},
-             "space": [
+             "active": 40., "space": [
                 {"volume": "D:", "total": 1000, "free": 50},
                 {"volume": "E:", "locked": true},
                 {"volume": "F:"},
@@ -1152,13 +1129,24 @@ mod tests {
         assert_eq!(all.volumes[3].share, None);
         assert_eq!(all.volumes[3].used, missing);
         let key = monitor_projection::disk_key(&snapshot.hardware.disks[1].info);
-        let own = card(&snapshot, &Reading::of(Metric::DiskActive, Some(key)));
+        let own = card(&snapshot, &Reading::of(Metric::DiskActive, Some(key.clone())));
         assert_eq!(names(&own.volumes), ["D:", "E:", "F:", "X:"]);
-        // The space has the volumes alone, and leads to the fullest one's disk.
-        assert_eq!((own.stats.len(), all.stats.len()), (3, 0));
-        assert_eq!(all.main.reading.metric, Metric::DiskSpace);
-        assert_eq!(all.subtitle, "");
-        assert_eq!(all.page, "disk:1");
+        // Each of a disk's readings has the same card.
+        for device in [None, Some(key)] {
+            let of = |metric| {
+                let card = card(&snapshot, &Reading::of(metric, device.clone()));
+                assert_eq!(card.main.reading.metric, Metric::DiskActive);
+                assert_eq!((card.stats.len(), card.page.as_str()), (3, "disk:1"));
+                let stats = card.stats.iter().map(|stat| stat.value.clone());
+                (
+                    card.subtitle,
+                    card.main.parts[0].text.clone(),
+                    stats.collect::<Vec<_>>(),
+                    names(&card.volumes),
+                )
+            };
+            assert_eq!(of(Metric::DiskSpace), of(Metric::Disk));
+        }
         // More than fit: the fullest stay, by letter.
         snapshot.hardware.disks[0].space = (b'A'..=b'J')
             .map(|letter| argus_core::hardware::VolumeSpace {
